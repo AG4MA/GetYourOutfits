@@ -14,7 +14,7 @@ import { Chip } from '@/components/Chip';
 import { Screen } from '@/components/Screen';
 import { SLOT_LABEL } from '@/domain/labels';
 import { WARDROBE_SLOTS, type WardrobeSlot } from '@/domain/types';
-import { AvatarView } from '@/features/avatar/AvatarView';
+import { Mannequin3D } from '@/features/avatar/Mannequin3D';
 import { hasAnyWorn, wornGarments } from '@/features/outfits/helpers';
 import { OutfitFormModal } from '@/features/outfits/OutfitFormModal';
 import { AddGarmentModal } from '@/features/wardrobe/AddGarmentModal';
@@ -98,7 +98,14 @@ export default function WardrobeScreen() {
     <Screen>
       <ScrollView contentContainerStyle={styles.content} showsVerticalScrollIndicator={false}>
         <View style={styles.stage}>
-          <AvatarView avatar={avatar} worn={worn} resolve={resolve} size={200} idPrefix="stage" />
+          <Mannequin3D
+            skinTone={avatar.skinTone}
+            heightCm={avatar.heightCm}
+            weightKg={avatar.weightKg}
+            worn={worn}
+            resolve={resolve}
+            size={230}
+          />
         </View>
 
         <ScrollView
