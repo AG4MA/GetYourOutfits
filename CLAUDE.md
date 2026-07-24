@@ -15,7 +15,9 @@ Pipeline di preview (già configurata, non modificarla senza motivo):
 **Regole per l'agente:**
 
 - Lavora sempre su un branch e apri una PR: è la PR che genera la preview.
-- Dopo aver aperto la PR, aspetta che il workflow `expo-preview` finisca, leggi il commento automatico sulla PR e **riporta all'utente il link della preview** (quello "Open in Expo Go" / il link al manifest), non solo il numero della PR.
+- Dopo aver aperto la PR, aspetta che il workflow `expo-preview` finisca e leggi il commento automatico sulla PR: contiene `projectId` e `groupId` dell'update. Costruisci e **riporta all'utente questo link** (è pubblico, si apre senza login, dentro c'è il bottone "Open in Expo Go"):
+  `https://expo.dev/preview/update?projectId=<projectId>&group=<groupId>`
+  Non dare il link `expo.dev/projects/...` (richiede login → 403) né solo il numero della PR.
 - Link stabili da conoscere: progetto EAS https://expo.dev/accounts/ag4ma/projects/getyouroutfit · repo https://github.com/AG4MA/GetYourOutfits · PR aperte https://github.com/AG4MA/GetYourOutfits/pulls
 - Se la preview fallisce in CI, leggi i log del workflow e correggi sulla stessa PR.
 
