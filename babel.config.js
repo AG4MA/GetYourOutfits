@@ -1,7 +1,7 @@
 module.exports = function (api) {
   api.cache(true);
   return {
-    // babel-preset-expo (SDK 57) include già il plugin di Reanimated/Worklets.
+    // babel-preset-expo include già il plugin di Reanimated/Worklets.
     presets: ['babel-preset-expo'],
     plugins: [
       // Alias @/* -> ./src/* (allineato ai paths di tsconfig.json).

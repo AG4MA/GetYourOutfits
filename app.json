@@ -37,8 +37,6 @@
         }
       ],
       "expo-splash-screen",
-      "expo-image",
-      "expo-status-bar",
       "expo-font"
     ],
     "experiments": {
