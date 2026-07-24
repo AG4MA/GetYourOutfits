@@ -9,9 +9,7 @@ interface Mannequin3DProps {
   skinTone: string;
   heightCm: number;
   weightKg: number;
-  /** Capi indossati (opzionale): renderizzati come vestiti 3D "cartoon". */
   worn?: WornGarments;
-  /** Risolutore capo per id (dallo store). */
   resolve?: (id: string | null) => Garment | undefined;
   size?: number;
 }
@@ -24,19 +22,14 @@ interface RotState {
   start: number;
 }
 
-/** Colore "cartoon" del capo: colore dominante, o photoUri se è già un hex. */
 function garmentColor(g: Garment | undefined): string | null {
   if (!g) return null;
   if (g.colors && g.colors[0]) return g.colors[0];
   if (g.photoUri && g.photoUri.startsWith('#')) return g.photoUri;
-  return '#8A8D9A'; // capo in elaborazione: grigio neutro finché non ha colore
+  return '#8A8D9A';
 }
 
-/**
- * I capi 3D "cartoon": mesh semplici per slot, colorate dal colore del capo.
- * È il livello base della pipeline (foto -> colore -> vestito 3D). In futuro
- * queste mesh si sostituiscono con modelli veri senza toccare il resto.
- */
+/** Capi 3D "cartoon": mesh per slot colorate dal colore del capo. */
 function Garments({
   worn,
   resolve,
@@ -45,7 +38,6 @@ function Garments({
   resolve: (id: string | null) => Garment | undefined;
 }) {
   const col = (slot: WardrobeSlot) => garmentColor(resolve(worn[slot]));
-
   const bottom = col('bottom');
   const top = col('top');
   const jacket = col('jacket');
@@ -54,66 +46,65 @@ function Garments({
 
   return (
     <>
-      {/* pantaloni: bacino + gambe */}
       {bottom ? (
         <>
-          <mesh position={[0, 0.82, 0]}>
-            <sphereGeometry args={[0.185, 16, 14]} />
-            <meshStandardMaterial color={bottom} roughness={0.85} />
+          <mesh position={[0, 0.86, 0]}>
+            <capsuleGeometry args={[0.2, 0.12, 6, 20]} />
+            <meshStandardMaterial color={bottom} roughness={0.9} />
           </mesh>
           {[-1, 1].map((s) => (
-            <mesh key={`p${s}`} position={[s * 0.1, 0.44, 0]}>
-              <capsuleGeometry args={[0.1, 0.6, 6, 12]} />
-              <meshStandardMaterial color={bottom} roughness={0.85} />
+            <mesh key={`p${s}`} position={[s * 0.105, 0.45, 0]}>
+              <capsuleGeometry args={[0.11, 0.6, 6, 16]} />
+              <meshStandardMaterial color={bottom} roughness={0.9} />
             </mesh>
           ))}
         </>
       ) : null}
 
-      {/* maglia: busto */}
       {top ? (
-        <mesh position={[0, 1.16, 0]}>
-          <capsuleGeometry args={[0.205, 0.44, 8, 18]} />
-          <meshStandardMaterial color={top} roughness={0.8} />
+        <mesh position={[0, 1.2, 0]}>
+          <capsuleGeometry args={[0.215, 0.4, 8, 22]} />
+          <meshStandardMaterial color={top} roughness={0.85} />
         </mesh>
       ) : null}
 
-      {/* giacca: busto più grande + spalle/braccia */}
       {jacket ? (
         <>
-          <mesh position={[0, 1.16, 0]}>
-            <capsuleGeometry args={[0.235, 0.5, 8, 18]} />
-            <meshStandardMaterial color={jacket} roughness={0.8} />
+          <mesh position={[0, 1.2, 0]}>
+            <capsuleGeometry args={[0.245, 0.46, 8, 22]} />
+            <meshStandardMaterial color={jacket} roughness={0.85} />
           </mesh>
           {[-1, 1].map((s) => (
-            <mesh key={`j${s}`} position={[s * 0.29, 1.14, 0]} rotation={[0, 0, s * 0.1]}>
-              <capsuleGeometry args={[0.07, 0.5, 6, 12]} />
-              <meshStandardMaterial color={jacket} roughness={0.8} />
+            <mesh
+              key={`j${s}`}
+              position={[s * 0.265, 1.06, 0]}
+              rotation={[0, 0, s * 0.06]}
+            >
+              <capsuleGeometry args={[0.075, 0.5, 6, 14]} />
+              <meshStandardMaterial color={jacket} roughness={0.85} />
             </mesh>
           ))}
         </>
       ) : null}
 
-      {/* scarpe */}
       {shoes
         ? [-1, 1].map((s) => (
-            <mesh key={`s${s}`} position={[s * 0.1, 0.05, 0.06]}>
-              <boxGeometry args={[0.14, 0.09, 0.28]} />
-              <meshStandardMaterial color={shoes} roughness={0.7} />
+            <mesh key={`s${s}`} position={[s * 0.105, 0.04, 0.07]} scale={[1, 0.7, 1.5]}>
+              <sphereGeometry args={[0.1, 16, 12]} />
+              <meshStandardMaterial color={shoes} roughness={0.75} />
             </mesh>
           ))
         : null}
 
-      {/* cappello */}
       {hat ? (
-        <group position={[0, 1.76, 0]}>
-          <mesh position={[0, 0.02, 0]}>
-            <cylinderGeometry args={[0.145, 0.15, 0.12, 20]} />
-            <meshStandardMaterial color={hat} roughness={0.8} />
+        <group position={[0, 1.82, 0]}>
+          <mesh position={[0, 0.03, 0]}>
+            <cylinderGeometry args={[0.15, 0.155, 0.14, 24]} />
+            <meshStandardMaterial color={hat} roughness={0.85} />
           </mesh>
-          <mesh position={[0, -0.04, 0]}>
-            <cylinderGeometry args={[0.22, 0.22, 0.02, 20]} />
-            <meshStandardMaterial color={hat} roughness={0.8} />
+          <mesh position={[0, -0.05, 0]}>
+            <cylinderGeometry args={[0.24, 0.24, 0.02, 24]} />
+            <meshStandardMaterial color={hat} roughness={0.85} />
           </mesh>
         </group>
       ) : null}
@@ -143,53 +134,71 @@ function Body({
   useFrame((_, delta) => {
     const g = group.current;
     if (!g) return;
-    if (!rot.current.dragging) rot.current.y += delta * 0.5;
+    if (!rot.current.dragging) rot.current.y += delta * 0.35;
     g.rotation.y = rot.current.y;
   });
 
-  const mat = <meshStandardMaterial color={skinTone} roughness={0.7} metalness={0.05} />;
+  const skin = (extra?: object) => (
+    <meshStandardMaterial color={skinTone} roughness={0.6} metalness={0.02} {...extra} />
+  );
 
   return (
     <group ref={group} position={[0, -0.95, 0]} scale={[girth, stretch, girth]}>
+      {/* ombra di contatto a terra */}
+      <mesh rotation={[-Math.PI / 2, 0, 0]} position={[0, 0.005, 0.02]}>
+        <circleGeometry args={[0.42, 32]} />
+        <meshBasicMaterial color="#000000" transparent opacity={0.16} />
+      </mesh>
+
       {/* testa */}
-      <mesh position={[0, 1.63, 0]}>
-        <sphereGeometry args={[0.13, 24, 24]} />
-        {mat}
+      <mesh position={[0, 1.66, 0]}>
+        <sphereGeometry args={[0.145, 28, 28]} />
+        {skin()}
       </mesh>
       {/* collo */}
-      <mesh position={[0, 1.47, 0]}>
-        <cylinderGeometry args={[0.05, 0.06, 0.1, 16]} />
-        {mat}
+      <mesh position={[0, 1.48, 0]}>
+        <cylinderGeometry args={[0.052, 0.062, 0.12, 18]} />
+        {skin()}
       </mesh>
-      {/* busto */}
-      <mesh position={[0, 1.16, 0]}>
-        <capsuleGeometry args={[0.19, 0.42, 8, 20]} />
-        {mat}
+      {/* busto: due capsule per dare spalle e vita */}
+      <mesh position={[0, 1.24, 0]}>
+        <capsuleGeometry args={[0.2, 0.18, 10, 24]} />
+        {skin()}
+      </mesh>
+      <mesh position={[0, 1.0, 0]}>
+        <capsuleGeometry args={[0.17, 0.2, 10, 24]} />
+        {skin()}
       </mesh>
       {/* bacino */}
-      <mesh position={[0, 0.82, 0]}>
-        <sphereGeometry args={[0.17, 20, 16]} />
-        {mat}
+      <mesh position={[0, 0.83, 0]}>
+        <capsuleGeometry args={[0.175, 0.08, 8, 20]} />
+        {skin()}
       </mesh>
-      {/* braccia */}
+      {/* braccia lungo il corpo */}
       {[-1, 1].map((s) => (
-        <mesh key={`arm${s}`} position={[s * 0.29, 1.14, 0]} rotation={[0, 0, s * 0.1]}>
-          <capsuleGeometry args={[0.055, 0.52, 6, 14]} />
-          {mat}
-        </mesh>
+        <group key={`arm${s}`}>
+          <mesh position={[s * 0.245, 1.16, 0]} rotation={[0, 0, s * 0.08]}>
+            <capsuleGeometry args={[0.058, 0.34, 8, 16]} />
+            {skin()}
+          </mesh>
+          <mesh position={[s * 0.275, 0.86, 0.01]} rotation={[0, 0, s * 0.04]}>
+            <capsuleGeometry args={[0.05, 0.3, 8, 16]} />
+            {skin()}
+          </mesh>
+        </group>
       ))}
       {/* gambe */}
       {[-1, 1].map((s) => (
-        <mesh key={`leg${s}`} position={[s * 0.1, 0.42, 0]}>
-          <capsuleGeometry args={[0.085, 0.62, 6, 14]} />
-          {mat}
+        <mesh key={`leg${s}`} position={[s * 0.105, 0.44, 0]}>
+          <capsuleGeometry args={[0.088, 0.66, 8, 16]} />
+          {skin()}
         </mesh>
       ))}
-      {/* piedi */}
+      {/* piedi arrotondati */}
       {[-1, 1].map((s) => (
-        <mesh key={`foot${s}`} position={[s * 0.1, 0.06, 0.05]}>
-          <boxGeometry args={[0.12, 0.06, 0.24]} />
-          {mat}
+        <mesh key={`foot${s}`} position={[s * 0.105, 0.05, 0.06]} scale={[1, 0.7, 1.5]}>
+          <sphereGeometry args={[0.085, 16, 12]} />
+          {skin()}
         </mesh>
       ))}
 
@@ -231,11 +240,11 @@ export function Mannequin3D({
   );
 
   return (
-    <View style={{ width: size, height: size * 1.35 }} {...pan.panHandlers}>
-      <Canvas camera={{ position: [0, 0.15, 3.2], fov: 45 }} gl={{ antialias: true }}>
-        <ambientLight intensity={0.75} />
-        <directionalLight position={[3, 6, 4]} intensity={1.1} />
-        <directionalLight position={[-4, 2, -3]} intensity={0.35} />
+    <View style={{ width: size, height: size * 1.4 }} {...pan.panHandlers}>
+      <Canvas camera={{ position: [0, 0.35, 3.1], fov: 42 }} gl={{ antialias: true }}>
+        <hemisphereLight args={['#ffffff', '#b0ada5', 1.0]} />
+        <directionalLight position={[3, 6, 5]} intensity={1.15} />
+        <directionalLight position={[-4, 2, -3]} intensity={0.3} />
         <Body
           skinTone={skinTone}
           heightCm={heightCm}
