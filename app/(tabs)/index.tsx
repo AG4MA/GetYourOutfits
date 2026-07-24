@@ -14,7 +14,7 @@ import { Chip } from '@/components/Chip';
 import { Screen } from '@/components/Screen';
 import { SLOT_LABEL } from '@/domain/labels';
 import { WARDROBE_SLOTS, type WardrobeSlot } from '@/domain/types';
-import { AvatarView } from '@/features/avatar/AvatarView';
+import { Mannequin3D } from '@/features/avatar/Mannequin3D';
 import { hasAnyWorn, wornGarments } from '@/features/outfits/helpers';
 import { OutfitFormModal } from '@/features/outfits/OutfitFormModal';
 import { AddGarmentModal } from '@/features/wardrobe/AddGarmentModal';
@@ -98,17 +98,20 @@ export default function WardrobeScreen() {
     <Screen>
       <ScrollView contentContainerStyle={styles.content} showsVerticalScrollIndicator={false}>
         <View style={styles.stage}>
-          <AvatarView avatar={avatar} worn={worn} resolve={resolve} size={200} idPrefix="stage" />
+          <Mannequin3D
+            skinTone={avatar.skinTone}
+            heightCm={avatar.heightCm}
+            weightKg={avatar.weightKg}
+            worn={worn}
+            resolve={resolve}
+            size={230}
+          />
         </View>
 
-        <ScrollView
-          horizontal
-          showsHorizontalScrollIndicator={false}
-          contentContainerStyle={styles.wornRow}
-        >
+        <View style={styles.wornRow}>
           {wornList.length === 0 ? (
             <Text style={[styles.wornEmpty, { color: theme.colors.textMuted }]}>
-              Tocca un capo per vestire l’omino
+              Tocca un capo per vestire l’avatar
             </Text>
           ) : (
             wornList.map((g) => (
@@ -124,7 +127,7 @@ export default function WardrobeScreen() {
               </Pressable>
             ))
           )}
-        </ScrollView>
+        </View>
 
         <View style={styles.actions}>
           <View style={styles.actionItem}>
@@ -135,15 +138,11 @@ export default function WardrobeScreen() {
           </View>
         </View>
 
-        <ScrollView
-          horizontal
-          showsHorizontalScrollIndicator={false}
-          contentContainerStyle={styles.filters}
-        >
+        <View style={styles.filters}>
           {filters.map((f) => (
             <Chip key={f.key} label={f.label} selected={filter === f.key} onPress={() => setFilter(f.key)} />
           ))}
-        </ScrollView>
+        </View>
 
         <View style={styles.grid}>
           <Pressable
@@ -195,18 +194,24 @@ export default function WardrobeScreen() {
 const styles = StyleSheet.create({
   content: { padding: 16, paddingBottom: 32 },
   stage: { alignItems: 'center' },
-  wornRow: { gap: 6, paddingVertical: 8, alignItems: 'center' },
+  wornRow: {
+    flexDirection: 'row',
+    flexWrap: 'wrap',
+    justifyContent: 'center',
+    gap: 6,
+    paddingVertical: 8,
+  },
   wornEmpty: { fontSize: 12, paddingVertical: 6 },
   wornChip: { paddingHorizontal: 12, paddingVertical: 6, borderRadius: 999, borderWidth: 1 },
   wornChipText: { fontSize: 12, fontWeight: '600' },
   actions: { flexDirection: 'row', gap: 8, marginBottom: 16 },
   actionItem: { flex: 1 },
-  filters: { gap: 6, paddingBottom: 12 },
-  grid: { flexDirection: 'row', flexWrap: 'wrap', gap: 10 },
-  gridItem: { width: '31.5%' },
+  filters: { flexDirection: 'row', flexWrap: 'wrap', gap: 8, paddingBottom: 14 },
+  grid: { flexDirection: 'row', flexWrap: 'wrap', gap: 12 },
+  gridItem: { width: '47.5%' },
   addCard: {
-    width: '31.5%',
-    minHeight: 150,
+    width: '47.5%',
+    minHeight: 170,
     borderWidth: 1.5,
     borderStyle: 'dashed',
     borderRadius: 12,

@@ -7,22 +7,25 @@ import { SectionHeader } from '@/components/SectionHeader';
 import { Stepper } from '@/components/Stepper';
 import { HAIR_COLORS, HAIR_LABEL, SKIN_TONES } from '@/domain/labels';
 import type { HairStyle } from '@/domain/types';
-import { AvatarView } from '@/features/avatar/AvatarView';
+import { Mannequin3D } from '@/features/avatar/Mannequin3D';
 import { useAppStore } from '@/store';
 
 const HAIR_STYLES = Object.keys(HAIR_LABEL) as HairStyle[];
 
 export default function AvatarScreen() {
   const avatar = useAppStore((s) => s.avatar);
-  const worn = useAppStore((s) => s.worn);
-  const resolve = useAppStore((s) => s.garmentById);
   const updateAvatar = useAppStore((s) => s.updateAvatar);
 
   return (
     <Screen>
       <ScrollView contentContainerStyle={styles.content} showsVerticalScrollIndicator={false}>
         <View style={styles.stage}>
-          <AvatarView avatar={avatar} worn={worn} resolve={resolve} size={180} idPrefix="avatar" />
+          <Mannequin3D
+            skinTone={avatar.skinTone}
+            heightCm={avatar.heightCm}
+            weightKg={avatar.weightKg}
+            size={240}
+          />
         </View>
 
         <View style={styles.section}>
