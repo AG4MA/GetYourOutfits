@@ -83,3 +83,5 @@ GET  /v1/garments/:id                                  -> { garment }
 
 In [`prototype/index.html`](prototype/index.html) c'è il mockup HTML iniziale del
 flusso, usato per validare la UX prima di scrivere l'app. Non fa parte del build.
+
+<!-- test preview pipeline -->
