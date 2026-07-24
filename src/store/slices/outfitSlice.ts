@@ -5,6 +5,9 @@ import { createId } from '@/utils/id';
 
 import type { AppState } from '../types';
 
+/** Outfit garantito con pianificazione (usato dall'agenda). */
+export type PlannedOutfit = Outfit & { plan: OutfitPlan };
+
 export interface OutfitSlice {
   outfits: Outfit[];
 
@@ -14,7 +17,7 @@ export interface OutfitSlice {
   removeOutfit: (id: string) => void;
 
   /** Outfit con pianificazione, ordinati per data crescente (per l'agenda). */
-  plannedOutfits: () => Outfit[];
+  plannedOutfits: () => PlannedOutfit[];
 }
 
 export const createOutfitSlice: StateCreator<AppState, [], [], OutfitSlice> = (
@@ -45,6 +48,6 @@ export const createOutfitSlice: StateCreator<AppState, [], [], OutfitSlice> = (
 
   plannedOutfits: () =>
     get()
-      .outfits.filter((o): o is Outfit & { plan: OutfitPlan } => o.plan != null)
+      .outfits.filter((o): o is PlannedOutfit => o.plan != null)
       .sort((a, b) => a.plan.date.localeCompare(b.plan.date)),
 });

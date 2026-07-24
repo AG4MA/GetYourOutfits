@@ -25,6 +25,7 @@ export const useAppStore = create<AppState>()(
       storage: createJSONStorage(() => persistentStorage),
       partialize: (s) => ({
         garments: s.garments,
+        initialized: s.initialized,
         avatar: s.avatar,
         worn: s.worn,
         outfits: s.outfits,

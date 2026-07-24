@@ -1,9 +1,10 @@
 module.exports = function (api) {
   api.cache(true);
   return {
-    presets: [['babel-preset-expo', { jsxImportSource: 'react' }]],
+    // babel-preset-expo (SDK 57) include già il plugin di Reanimated/Worklets.
+    presets: ['babel-preset-expo'],
     plugins: [
-      // Path alias @/* -> ./src/*
+      // Alias @/* -> ./src/* (allineato ai paths di tsconfig.json).
       [
         'module-resolver',
         {
@@ -12,8 +13,6 @@ module.exports = function (api) {
           extensions: ['.ts', '.tsx', '.js', '.jsx', '.json'],
         },
       ],
-      // reanimated deve restare l'ultimo plugin
-      'react-native-reanimated/plugin',
     ],
   };
 };

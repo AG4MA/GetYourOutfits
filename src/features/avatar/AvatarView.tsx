@@ -11,6 +11,7 @@ import Svg, {
 } from 'react-native-svg';
 
 import type { Avatar, Garment, WardrobeSlot, WornGarments } from '@/domain/types';
+import { isColorPhoto } from '@/utils/photo';
 import {
   SILHOUETTE,
   SILHOUETTE_BOX,
@@ -43,24 +44,31 @@ function WornGarment({
   const d = SILHOUETTE[slot];
   const box = SILHOUETTE_BOX[slot];
   const clipId = `${idPrefix}-clip-${slot}`;
+  const asColor = isColorPhoto(garment.photoUri);
   return (
     <>
-      <Defs>
-        <ClipPath id={clipId}>
-          <Path d={d} />
-        </ClipPath>
-      </Defs>
-      <G clipPath={`url(#${clipId})`}>
-        <SvgImage
-          href={{ uri: garment.photoUri }}
-          x={box.x}
-          y={box.y}
-          width={box.w}
-          height={box.h}
-          preserveAspectRatio="xMidYMid slice"
-        />
-        <Path d={d} fill="black" opacity={0.07} />
-      </G>
+      {asColor ? (
+        <Path d={d} fill={garment.photoUri} />
+      ) : (
+        <>
+          <Defs>
+            <ClipPath id={clipId}>
+              <Path d={d} />
+            </ClipPath>
+          </Defs>
+          <G clipPath={`url(#${clipId})`}>
+            <SvgImage
+              href={{ uri: garment.photoUri }}
+              x={box.x}
+              y={box.y}
+              width={box.w}
+              height={box.h}
+              preserveAspectRatio="xMidYMid slice"
+            />
+          </G>
+        </>
+      )}
+      <Path d={d} fill="black" opacity={0.06} />
       <Path
         d={d}
         fill="none"
@@ -94,10 +102,9 @@ export function AvatarView({
   const stretch = clamp(avatar.heightCm / 175, 0.88, 1.12);
   const girth = clamp(1 + (avatar.weightKg - 70) * 0.006, 0.82, 1.3);
 
-  const g = (slot: WardrobeSlot) => {
-    const found = resolve(worn[slot]);
-    return found && found.status === 'ready' ? found : resolve(worn[slot]);
-  };
+  // Mostra il capo appena è nell'armadio (anche in elaborazione): l'utente
+  // vede subito l'effetto, la ricostruzione 3D lo raffina dopo.
+  const g = (slot: WardrobeSlot) => resolve(worn[slot]);
 
   const hairStroke = { stroke: 'rgba(0,0,0,0.25)', strokeWidth: 1.5 };
 

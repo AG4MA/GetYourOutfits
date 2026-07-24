@@ -6,7 +6,11 @@ import type { AppState } from '../types';
 
 export interface WardrobeSlice {
   garments: Garment[];
+  /** True dopo il primo popolamento: evita di re-inserire i capi campione. */
+  initialized: boolean;
 
+  /** Popola l'armadio con i capi campione, solo al primissimo avvio. */
+  bootstrap: (seed: Garment[]) => void;
   addGarment: (garment: Garment) => void;
   /** Aggiorna un capo esistente con i campi ricevuti dal backend (patch). */
   patchGarment: (id: string, patch: Partial<Garment>) => void;
@@ -23,6 +27,10 @@ export const createWardrobeSlice: StateCreator<
   WardrobeSlice
 > = (set, get) => ({
   garments: [],
+  initialized: false,
+
+  bootstrap: (seed) =>
+    set((s) => (s.initialized ? {} : { garments: seed, initialized: true })),
 
   addGarment: (garment) =>
     set((s) => ({ garments: [garment, ...s.garments] })),
