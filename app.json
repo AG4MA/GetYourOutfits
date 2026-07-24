@@ -1,0 +1,45 @@
+{
+  "expo": {
+    "name": "GetYourOutfit",
+    "slug": "getyouroutfit",
+    "version": "0.1.0",
+    "scheme": "getyouroutfit",
+    "orientation": "portrait",
+    "userInterfaceStyle": "automatic",
+    "newArchEnabled": true,
+    "ios": {
+      "supportsTablet": true,
+      "bundleIdentifier": "com.getyouroutfit.app",
+      "infoPlist": {
+        "NSCameraUsageDescription": "Serve la fotocamera per scansionare i tuoi capi e aggiungerli all'armadio.",
+        "NSPhotoLibraryUsageDescription": "Serve l'accesso alle foto per aggiungere capi dall'album."
+      }
+    },
+    "android": {
+      "package": "com.getyouroutfit.app",
+      "permissions": ["CAMERA", "READ_MEDIA_IMAGES"]
+    },
+    "web": {
+      "bundler": "metro",
+      "output": "single"
+    },
+    "plugins": [
+      "expo-router",
+      [
+        "expo-image-picker",
+        {
+          "photosPermission": "Aggiungi i tuoi capi dall'album per digitalizzare l'armadio.",
+          "cameraPermission": "Scansiona i tuoi capi con la fotocamera."
+        }
+      ],
+      "expo-splash-screen"
+    ],
+    "experiments": {
+      "typedRoutes": true
+    },
+    "extra": {
+      "apiBaseUrl": "https://api.getyouroutfit.dev",
+      "useMockBackend": true
+    }
+  }
+}

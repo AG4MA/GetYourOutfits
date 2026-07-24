@@ -1,0 +1,908 @@
+<title>GetYourOutfit</title>
+<style>
+  :root{
+    --bg:#F2F1EC; --card:#FFFFFF; --ink:#1C1D26; --muted:#6A6B78;
+    --line:#DEDDD5; --accent:#2742E3; --accent-ink:#FFFFFF;
+    --accent-soft:#E5E8FB; --danger:#C0392B; --chip:#ECEBE4;
+  }
+  @media (prefers-color-scheme: dark){
+    :root{
+      --bg:#131419; --card:#1D1F27; --ink:#EEEEF3; --muted:#9A9CAC;
+      --line:#2E3039; --accent:#7C8BFF; --accent-ink:#101124;
+      --accent-soft:#272C4E; --danger:#E06550; --chip:#262832;
+    }
+  }
+  :root[data-theme="dark"]{
+    --bg:#131419; --card:#1D1F27; --ink:#EEEEF3; --muted:#9A9CAC;
+    --line:#2E3039; --accent:#7C8BFF; --accent-ink:#101124;
+    --accent-soft:#272C4E; --danger:#E06550; --chip:#262832;
+  }
+  :root[data-theme="light"]{
+    --bg:#F2F1EC; --card:#FFFFFF; --ink:#1C1D26; --muted:#6A6B78;
+    --line:#DEDDD5; --accent:#2742E3; --accent-ink:#FFFFFF;
+    --accent-soft:#E5E8FB; --danger:#C0392B; --chip:#ECEBE4;
+  }
+  *{box-sizing:border-box}
+  html,body{margin:0;padding:0;background:var(--bg)}
+  body{
+    font-family:system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;
+    color:var(--ink); -webkit-tap-highlight-color:transparent;
+  }
+  button{font:inherit;color:inherit;background:none;border:none;cursor:pointer;padding:0}
+  button:focus-visible,input:focus-visible,select:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
+
+  .app{
+    max-width:440px;margin:0 auto;height:100vh;height:100dvh;
+    display:flex;flex-direction:column;background:var(--bg);
+    border-left:1px solid var(--line);border-right:1px solid var(--line);
+  }
+  header.top{
+    display:flex;align-items:center;justify-content:space-between;
+    padding:12px 16px 8px;
+  }
+  .wordmark{
+    font-weight:800;font-size:17px;letter-spacing:-0.02em;
+  }
+  .wordmark em{font-style:normal;color:var(--accent)}
+  .top-note{font-size:11px;color:var(--muted);font-family:ui-monospace,Consolas,monospace}
+
+  /* ---------- Stage ---------- */
+  .stage{padding:0 16px;display:flex;flex-direction:column;align-items:center;flex-shrink:0}
+  .stage svg{height:min(34vh,300px);width:auto;display:block}
+  .worn-row{
+    width:100%;display:flex;gap:6px;align-items:center;
+    overflow-x:auto;padding:6px 2px;scrollbar-width:none;
+  }
+  .worn-row::-webkit-scrollbar{display:none}
+  .worn-chip{
+    display:inline-flex;align-items:center;gap:6px;white-space:nowrap;
+    background:var(--chip);border:1px solid var(--line);border-radius:999px;
+    padding:4px 6px 4px 10px;font-size:12px;color:var(--ink);
+  }
+  .worn-chip b{font-weight:600}
+  .worn-chip .x{
+    width:16px;height:16px;border-radius:50%;display:grid;place-items:center;
+    background:var(--line);font-size:10px;line-height:1;
+  }
+  .worn-empty{font-size:12px;color:var(--muted);padding:6px 2px}
+  .stage-actions{
+    width:100%;display:flex;gap:8px;padding:2px 0 10px;
+  }
+  .btn{
+    flex:1;display:inline-flex;align-items:center;justify-content:center;gap:8px;
+    border-radius:10px;padding:10px 14px;font-weight:600;font-size:14px;
+    border:1px solid var(--line);background:var(--card);
+  }
+  .btn.primary{background:var(--accent);color:var(--accent-ink);border-color:var(--accent)}
+  .btn:active{transform:translateY(1px)}
+
+  /* ---------- Panels ---------- */
+  main.panel{flex:1;overflow-y:auto;padding:14px 16px 20px;background:var(--card);
+    border-top:1px solid var(--line);border-radius:18px 18px 0 0}
+  .panel h2{
+    margin:2px 0 12px;font-size:11px;font-weight:700;letter-spacing:.09em;
+    text-transform:uppercase;color:var(--muted);
+  }
+  .section{margin-bottom:20px}
+
+  /* Armadio */
+  .filters{display:flex;gap:6px;overflow-x:auto;margin-bottom:12px;scrollbar-width:none}
+  .filters::-webkit-scrollbar{display:none}
+  .fchip{
+    white-space:nowrap;padding:6px 12px;border-radius:999px;font-size:13px;
+    border:1px solid var(--line);color:var(--muted);background:transparent;
+  }
+  .fchip[aria-pressed="true"]{background:var(--ink);color:var(--bg);border-color:var(--ink)}
+  .grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(96px,1fr));gap:10px}
+  .gcard{
+    position:relative;border:1px solid var(--line);border-radius:12px;overflow:hidden;
+    background:var(--bg);text-align:left;
+  }
+  .gcard img{width:100%;aspect-ratio:1;object-fit:cover;display:block}
+  .gcard .meta{padding:6px 8px 8px}
+  .gcard .name{font-size:12px;font-weight:600;line-height:1.25;
+    display:-webkit-box;-webkit-line-clamp:1;-webkit-box-orient:vertical;overflow:hidden}
+  .gcard .cat{font-size:10px;color:var(--muted);text-transform:uppercase;letter-spacing:.06em}
+  .gcard.on{border-color:var(--accent);box-shadow:0 0 0 2px var(--accent-soft)}
+  .gcard .tag-on{
+    position:absolute;top:6px;left:6px;background:var(--accent);color:var(--accent-ink);
+    font-size:9px;font-weight:700;letter-spacing:.05em;padding:3px 7px;border-radius:999px;
+  }
+  .gcard .del{
+    position:absolute;top:6px;right:6px;width:22px;height:22px;border-radius:50%;
+    background:rgba(0,0,0,.45);color:#fff;font-size:12px;display:grid;place-items:center;
+  }
+  .addcard{
+    display:flex;flex-direction:column;align-items:center;justify-content:center;gap:6px;
+    min-height:130px;border:1.5px dashed var(--line);border-radius:12px;color:var(--muted);
+    font-size:12px;font-weight:600;
+  }
+  .addcard .plus{
+    width:34px;height:34px;border-radius:50%;display:grid;place-items:center;
+    background:var(--accent-soft);color:var(--accent);font-size:20px;font-weight:400;
+  }
+
+  /* Avatar */
+  .optrow{display:flex;flex-wrap:wrap;gap:8px}
+  .ochip{
+    padding:8px 14px;border-radius:10px;border:1px solid var(--line);
+    font-size:13px;font-weight:500;background:var(--bg);
+  }
+  .ochip[aria-pressed="true"]{background:var(--accent);color:var(--accent-ink);border-color:var(--accent)}
+  .swatch{
+    width:34px;height:34px;border-radius:50%;border:2px solid var(--line);
+  }
+  .swatch[aria-pressed="true"]{border-color:var(--accent);box-shadow:0 0 0 3px var(--accent-soft)}
+  .rrow{margin-bottom:14px}
+  .rrow label{display:flex;justify-content:space-between;font-size:13px;font-weight:500;margin-bottom:4px}
+  .rrow label b{font-family:ui-monospace,Consolas,monospace;font-weight:600;color:var(--accent)}
+  .rrow input[type=range]{width:100%;accent-color:var(--accent)}
+
+  /* Outfit */
+  .ocard{
+    border:1px solid var(--line);border-radius:14px;padding:12px;margin-bottom:10px;
+    background:var(--bg);display:flex;gap:12px;align-items:flex-start;
+  }
+  .ocard .mini{flex-shrink:0}
+  .ocard .mini svg{height:96px;width:auto;display:block}
+  .ocard .obody{flex:1;min-width:0}
+  .ocard .oname{font-weight:700;font-size:15px;margin:0 0 2px}
+  .ocard .oplan{
+    font-size:12px;color:var(--accent);font-family:ui-monospace,Consolas,monospace;margin:0 0 4px;
+  }
+  .ocard .oitems{font-size:12px;color:var(--muted);margin:0 0 8px;line-height:1.4}
+  .ocard .oacts{display:flex;flex-wrap:wrap;gap:6px}
+  .sbtn{
+    font-size:12px;font-weight:600;padding:6px 10px;border-radius:8px;
+    border:1px solid var(--line);background:var(--card);
+  }
+  .sbtn.acc{color:var(--accent);border-color:var(--accent)}
+  .sbtn.warn{color:var(--danger)}
+
+  /* Agenda */
+  .acard{
+    display:flex;gap:12px;align-items:center;border:1px solid var(--line);
+    border-radius:14px;padding:10px 12px;margin-bottom:10px;background:var(--bg);
+  }
+  .acard .date{
+    flex-shrink:0;width:52px;text-align:center;font-family:ui-monospace,Consolas,monospace;
+  }
+  .acard .date .d{font-size:20px;font-weight:700;line-height:1;display:block}
+  .acard .date .m{font-size:10px;text-transform:uppercase;letter-spacing:.08em;color:var(--muted)}
+  .acard .abody{flex:1;min-width:0}
+  .acard .ev{font-weight:700;font-size:14px;margin:0}
+  .acard .aname{font-size:12px;color:var(--muted);margin:0}
+  .acard .mini svg{height:72px;width:auto;display:block}
+  .acard.past{opacity:.55}
+  .empty{
+    text-align:center;color:var(--muted);font-size:13px;padding:28px 16px;line-height:1.5;
+  }
+  .empty b{color:var(--ink)}
+
+  /* ---------- Tab bar ---------- */
+  nav.tabbar{
+    flex-shrink:0;display:flex;background:var(--card);border-top:1px solid var(--line);
+    padding:6px 8px calc(8px + env(safe-area-inset-bottom));
+  }
+  .tab{
+    flex:1;display:flex;flex-direction:column;align-items:center;gap:3px;
+    padding:6px 0;color:var(--muted);font-size:10.5px;font-weight:600;border-radius:10px;
+  }
+  .tab svg{width:22px;height:22px}
+  .tab[aria-selected="true"]{color:var(--accent);background:var(--accent-soft)}
+
+  /* ---------- Dialogs / toast ---------- */
+  dialog{
+    border:1px solid var(--line);border-radius:16px;background:var(--card);color:var(--ink);
+    padding:18px;width:min(92vw,360px);
+  }
+  dialog::backdrop{background:rgba(10,10,16,.5)}
+  dialog h3{margin:0 0 14px;font-size:16px}
+  .frow{margin-bottom:12px}
+  .frow label{display:block;font-size:11px;font-weight:700;text-transform:uppercase;
+    letter-spacing:.07em;color:var(--muted);margin-bottom:5px}
+  .frow input[type=text],.frow input[type=date],.frow select{
+    width:100%;padding:9px 10px;border-radius:9px;border:1px solid var(--line);
+    background:var(--bg);color:var(--ink);font:inherit;font-size:14px;
+  }
+  .catrow{display:flex;flex-wrap:wrap;gap:6px}
+  .dlg-preview{width:90px;height:90px;border-radius:10px;object-fit:cover;border:1px solid var(--line);display:block;margin-bottom:12px}
+  .dlg-acts{display:flex;gap:8px;margin-top:16px}
+  .dlg-acts .btn{padding:9px 12px;font-size:13px}
+  #toast{
+    position:fixed;left:50%;bottom:86px;transform:translateX(-50%) translateY(8px);
+    background:var(--ink);color:var(--bg);font-size:13px;font-weight:600;
+    padding:9px 16px;border-radius:999px;opacity:0;pointer-events:none;
+    transition:opacity .18s,transform .18s;z-index:99;white-space:nowrap;
+  }
+  #toast.show{opacity:1;transform:translateX(-50%) translateY(0)}
+  @media (prefers-reduced-motion: reduce){
+    #toast{transition:none}
+    .btn:active{transform:none}
+  }
+</style>
+
+<div class="app">
+  <header class="top">
+    <div class="wordmark">GET<em>YOUR</em>OUTFIT</div>
+    <div class="top-note">prototipo</div>
+  </header>
+
+  <section class="stage">
+    <div id="avatarStage"></div>
+    <div class="worn-row" id="wornRow"></div>
+    <div class="stage-actions">
+      <button class="btn primary" id="btnSaveOutfit">Salva outfit</button>
+      <button class="btn" id="btnShare">Condividi</button>
+    </div>
+  </section>
+
+  <main class="panel">
+    <div id="panel-armadio">
+      <div class="filters" id="filters"></div>
+      <div class="grid" id="wardrobeGrid"></div>
+    </div>
+
+    <div id="panel-avatar" hidden>
+      <div class="section">
+        <h2>Corpo</h2>
+        <div class="rrow">
+          <label for="hRange">Altezza <b id="hVal"></b></label>
+          <input type="range" id="hRange" min="150" max="200" step="1">
+        </div>
+        <div class="rrow">
+          <label for="wRange">Peso <b id="wVal"></b></label>
+          <input type="range" id="wRange" min="45" max="120" step="1">
+        </div>
+      </div>
+      <div class="section">
+        <h2>Capelli</h2>
+        <div class="optrow" id="hairStyles"></div>
+      </div>
+      <div class="section">
+        <h2>Colore capelli</h2>
+        <div class="optrow" id="hairColors"></div>
+      </div>
+      <div class="section">
+        <h2>Incarnato</h2>
+        <div class="optrow" id="skinTones"></div>
+      </div>
+    </div>
+
+    <div id="panel-outfit" hidden>
+      <div id="outfitList"></div>
+    </div>
+
+    <div id="panel-agenda" hidden>
+      <div id="agendaList"></div>
+    </div>
+  </main>
+
+  <nav class="tabbar" id="tabbar"></nav>
+</div>
+
+<dialog id="dlgAdd">
+  <h3>Nuovo capo</h3>
+  <img class="dlg-preview" id="addPreview" alt="Anteprima capo">
+  <div class="frow">
+    <label for="addName">Nome</label>
+    <input type="text" id="addName" placeholder="Es. Maglia a righe" maxlength="40">
+  </div>
+  <div class="frow">
+    <label>Categoria</label>
+    <div class="catrow" id="addCats"></div>
+  </div>
+  <div class="dlg-acts">
+    <button class="btn" id="addCancel">Annulla</button>
+    <button class="btn primary" id="addConfirm">Aggiungi</button>
+  </div>
+</dialog>
+
+<dialog id="dlgSave">
+  <h3>Salva outfit</h3>
+  <div class="frow">
+    <label for="saveName">Nome outfit</label>
+    <input type="text" id="saveName" placeholder="Es. Look ufficio" maxlength="40">
+  </div>
+  <div class="frow">
+    <label for="saveDate">Per un giorno (opzionale)</label>
+    <input type="date" id="saveDate">
+  </div>
+  <div class="frow">
+    <label for="saveEvent">Evento (opzionale)</label>
+    <input type="text" id="saveEvent" placeholder="Es. Cena con Marta" maxlength="40">
+  </div>
+  <div class="dlg-acts">
+    <button class="btn" id="saveCancel">Annulla</button>
+    <button class="btn primary" id="saveConfirm">Salva</button>
+  </div>
+</dialog>
+
+<dialog id="dlgPlan">
+  <h3>Pianifica outfit</h3>
+  <div class="frow">
+    <label for="planDate">Giorno</label>
+    <input type="date" id="planDate">
+  </div>
+  <div class="frow">
+    <label for="planEvent">Evento (opzionale)</label>
+    <input type="text" id="planEvent" placeholder="Es. Colloquio" maxlength="40">
+  </div>
+  <div class="dlg-acts">
+    <button class="btn" id="planCancel">Annulla</button>
+    <button class="btn primary" id="planConfirm">Pianifica</button>
+  </div>
+</dialog>
+
+<input type="file" id="fileInput" accept="image/*" hidden>
+<div id="toast" role="status"></div>
+
+<script>
+'use strict';
+/* =============== Costanti =============== */
+const CATS = [
+  {key:'cappello',  label:'Cappello'},
+  {key:'giacca',    label:'Giacca'},
+  {key:'maglia',    label:'Maglia'},
+  {key:'pantaloni', label:'Pantaloni'},
+  {key:'scarpe',    label:'Scarpe'},
+];
+const CAT_LABEL = Object.fromEntries(CATS.map(c=>[c.key,c.label]));
+
+const HAIR_STYLES = [
+  {key:'corto',  label:'Corto'},
+  {key:'medio',  label:'Medio'},
+  {key:'lungo',  label:'Lungo'},
+  {key:'riccio', label:'Riccio'},
+  {key:'codino', label:'Codino'},
+  {key:'rasato', label:'Rasato'},
+];
+const HAIR_COLORS = ['#17110D','#3B2513','#6E4A25','#C99A4B','#A93B21','#8B8B92','#4A5BD6'];
+const SKIN_TONES  = ['#F5D7BC','#E8B98F','#C98F63','#9C6B44','#5F4130'];
+
+/* Sagome dei capi sull'omino (viewBox 0 0 240 400) */
+const SIL = {
+  maglia:   'M78,118 Q120,106 162,118 L172,126 Q178,140 174,162 L154,158 L156,214 Q120,222 84,214 L86,158 L66,162 Q62,140 68,126 Z',
+  giacca:   'M78,114 Q98,105 114,110 L112,228 L84,228 L86,168 L76,206 L60,202 Q54,150 66,122 Z ' +
+            'M162,114 Q142,105 126,110 L128,228 L156,228 L154,168 L164,206 L180,202 Q186,150 174,122 Z',
+  pantaloni:'M86,208 Q120,216 154,208 L150,352 L124,352 L120,258 L116,352 L90,352 Z',
+  scarpe:   'M90,350 L88,362 Q78,366 78,372 Q78,377 86,377 L114,377 L114,350 Z ' +
+            'M150,350 L152,362 Q162,366 162,372 Q162,377 154,377 L126,377 L126,350 Z',
+  cappello: 'M88,52 Q88,24 120,24 Q152,24 152,52 Q152,58 146,55 Q120,47 94,55 Q88,58 88,52 Z ' +
+            'M84,52 Q120,64 156,52 L160,58 Q120,72 80,58 Z',
+};
+const SIL_BOX = {
+  maglia:   {x:60,y:102,w:120,h:126},
+  giacca:   {x:52,y:100,w:136,h:134},
+  pantaloni:{x:84,y:204,w:72,h:152},
+  scarpe:   {x:74,y:346,w:92,h:34},
+  cappello: {x:78,y:20,w:84,h:56},
+};
+/* Ordine di vestizione (dal basso verso l'alto) */
+const WEAR_ORDER = ['pantaloni','scarpe','maglia','giacca','cappello'];
+
+/* =============== Stato =============== */
+const STORE_KEY = 'gyo-state-v1';
+const DEFAULT_AVATAR = {hair:'corto', hairColor:'#3B2513', skin:'#E8B98F', h:175, w:70};
+let state = {
+  avatar: {...DEFAULT_AVATAR},
+  garments: [],
+  worn: {cappello:null,giacca:null,maglia:null,pantaloni:null,scarpe:null},
+  outfits: [],
+};
+function save(){
+  try{ localStorage.setItem(STORE_KEY, JSON.stringify(state)); }
+  catch(e){ toast('Memoria piena: elimina qualche capo'); }
+}
+function load(){
+  try{
+    const raw = localStorage.getItem(STORE_KEY);
+    if(raw){
+      state = Object.assign(state, JSON.parse(raw));
+      state.avatar = Object.assign({...DEFAULT_AVATAR}, state.avatar);
+      return true;
+    }
+  }catch(e){}
+  return false;
+}
+const byId = id => state.garments.find(g=>g.id===id) || null;
+let uid = () => Date.now().toString(36) + Math.random().toString(36).slice(2,6);
+
+/* =============== Avatar SVG =============== */
+function hairSVG(style, color){
+  const S = `fill="${color}" stroke="rgba(0,0,0,.25)" stroke-width="1.5"`;
+  const front = {
+    corto:  `<path ${S} d="M85,64 Q86,28 120,27 Q154,28 155,64 Q146,42 120,42 Q94,42 85,64 Z"/>`,
+    rasato: `<path ${S} opacity=".5" d="M87,56 Q88,30 120,29 Q152,30 153,56 Q142,38 120,38 Q98,38 87,56 Z"/>`,
+    medio:  `<path ${S} d="M84,78 Q82,26 120,26 Q158,26 156,78 Q156,88 148,88 Q152,58 144,48 Q134,41 120,41 Q106,41 96,48 Q88,58 92,88 Q84,88 84,78 Z"/>`,
+    lungo:  `<path ${S} d="M84,78 Q82,26 120,26 Q158,26 156,78 Q156,88 148,88 Q152,58 144,48 Q134,41 120,41 Q106,41 96,48 Q88,58 92,88 Q84,88 84,78 Z"/>`,
+    riccio: [[92,52],[102,38],[120,31],[138,38],[148,52],[108,42],[132,42]]
+              .map(p=>`<circle ${S} cx="${p[0]}" cy="${p[1]}" r="13"/>`).join(''),
+    codino: `<path ${S} d="M85,64 Q86,28 120,27 Q154,28 155,64 Q146,42 120,42 Q94,42 85,64 Z"/>
+             <circle ${S} cx="152" cy="30" r="10"/>`,
+  };
+  const back = {
+    lungo: `<path ${S} d="M84,50 Q120,18 156,50 L162,150 Q162,172 144,176 L96,176 Q78,172 78,150 Z"/>`,
+  };
+  return {front: front[style]||'', back: back[style]||''};
+}
+
+function slotSVG(p, slot, garment){
+  if(!garment) return '';
+  const d = SIL[slot], b = SIL_BOX[slot];
+  return `
+    <clipPath id="${p}c-${slot}"><path d="${d}"/></clipPath>
+    <g clip-path="url(#${p}c-${slot})">
+      <image href="${garment.img}" x="${b.x}" y="${b.y}" width="${b.w}" height="${b.h}"
+             preserveAspectRatio="xMidYMid slice"/>
+      <path d="${d}" fill="black" opacity="0.07"/>
+    </g>
+    <path d="${d}" fill="none" stroke="rgba(0,0,0,.3)" stroke-width="2" stroke-linejoin="round"/>`;
+}
+
+function avatarSVG(p, avatar, worn, height){
+  const hair = hairSVG(avatar.hair, avatar.hairColor);
+  const skin = avatar.skin;
+  const get = s => worn[s] ? byId(worn[s]) : null;
+  const lower = ['pantaloni','scarpe'].map(s=>slotSVG(p,s,get(s))).join('');
+  const upper = ['maglia','giacca'].map(s=>slotSVG(p,s,get(s))).join('');
+  const hat   = slotSVG(p,'cappello',get('cappello'));
+  /* Proporzioni dai dati corpo: altezza stira la figura, il peso la allarga */
+  const clamp = (v,a,b)=>Math.min(b,Math.max(a,v));
+  const stretch = clamp((avatar.h||175)/175, .88, 1.12);
+  const girth   = clamp(1 + ((avatar.w||70)-70)*0.006, .82, 1.3);
+  return `
+  <svg viewBox="0 -26 240 430" style="height:${height}" role="img" aria-label="Il tuo avatar">
+    <ellipse cx="120" cy="386" rx="${62*girth}" ry="8" fill="rgba(0,0,0,.12)"/>
+    <g transform="translate(120,380) scale(1,${stretch}) translate(-120,-380)">
+    <g transform="translate(120,0) scale(${girth},1) translate(-120,0)">
+    <!-- gambe -->
+    <path d="M104,236 L102,354" stroke="${skin}" stroke-width="17" stroke-linecap="round" fill="none"/>
+    <path d="M136,236 L138,354" stroke="${skin}" stroke-width="17" stroke-linecap="round" fill="none"/>
+    <!-- piedi base -->
+    <ellipse cx="99" cy="366" rx="14" ry="9" fill="${skin}"/>
+    <ellipse cx="141" cy="366" rx="14" ry="9" fill="${skin}"/>
+    <!-- intimo base -->
+    <path d="M88,210 Q120,218 152,210 L148,262 L126,262 L120,246 L114,262 L92,262 Z" fill="#B9BAC3"/>
+    ${lower}
+    <!-- braccia -->
+    <path d="M84,124 Q68,152 67,208" stroke="${skin}" stroke-width="13" stroke-linecap="round" fill="none"/>
+    <path d="M156,124 Q172,152 173,208" stroke="${skin}" stroke-width="13" stroke-linecap="round" fill="none"/>
+    <!-- canottiera base -->
+    <path d="M80,118 Q120,108 160,118 L156,214 Q120,222 84,214 Z" fill="#CFCFD6"/>
+    ${upper}
+    </g>
+    ${hair.back}
+    <!-- collo e testa -->
+    <rect x="111" y="98" width="18" height="18" rx="6" fill="${skin}"/>
+    <circle cx="86" cy="74" r="6" fill="${skin}"/>
+    <circle cx="154" cy="74" r="6" fill="${skin}"/>
+    <ellipse cx="120" cy="70" rx="34" ry="38" fill="${skin}"/>
+    <!-- viso -->
+    <circle cx="107" cy="66" r="3.2" fill="#23242B"/>
+    <circle cx="133" cy="66" r="3.2" fill="#23242B"/>
+    <path d="M101,57 Q107,53 113,56" stroke="#23242B" stroke-width="2" stroke-linecap="round" fill="none"/>
+    <path d="M127,56 Q133,53 139,57" stroke="#23242B" stroke-width="2" stroke-linecap="round" fill="none"/>
+    <path d="M110,84 Q120,92 130,84" stroke="#23242B" stroke-width="2.5" stroke-linecap="round" fill="none"/>
+    ${hair.front}
+    ${hat}
+    </g>
+  </svg>`;
+}
+
+/* =============== Capi di esempio =============== */
+function makeSample(silKey, color, bg){
+  const cv = document.createElement('canvas'); cv.width = cv.height = 420;
+  const ctx = cv.getContext('2d');
+  ctx.fillStyle = bg || '#EDECE7'; ctx.fillRect(0,0,420,420);
+  const b = SIL_BOX[silKey];
+  const scale = 390 / Math.max(b.w, b.h);
+  ctx.save();
+  ctx.translate(210 - (b.x + b.w/2)*scale, 210 - (b.y + b.h/2)*scale);
+  ctx.scale(scale, scale);
+  const path = new Path2D(SIL[silKey]);
+  ctx.fillStyle = color; ctx.fill(path);
+  ctx.strokeStyle = 'rgba(0,0,0,.35)'; ctx.lineWidth = 2/scale; ctx.stroke(path);
+  ctx.save();
+  ctx.clip(path);
+  ctx.strokeStyle = 'rgba(0,0,0,.10)'; ctx.lineWidth = 3/scale;
+  for(const [x1,y1,cx,cy,x2,y2] of [
+    [b.x+b.w*.3,b.y+b.h*.2,b.x+b.w*.35,b.y+b.h*.5,b.x+b.w*.28,b.y+b.h*.85],
+    [b.x+b.w*.7,b.y+b.h*.25,b.x+b.w*.65,b.y+b.h*.55,b.x+b.w*.72,b.y+b.h*.9],
+    [b.x+b.w*.5,b.y+b.h*.4,b.x+b.w*.52,b.y+b.h*.6,b.x+b.w*.48,b.y+b.h*.8],
+  ]){
+    ctx.beginPath(); ctx.moveTo(x1,y1); ctx.quadraticCurveTo(cx,cy,x2,y2); ctx.stroke();
+  }
+  ctx.restore();
+  ctx.restore();
+  return cv.toDataURL('image/jpeg', .85);
+}
+function seedSamples(){
+  const S = [
+    ['Maglia bianca','maglia','#F1F0EA'],
+    ['Maglia blu','maglia','#2B3F8C'],
+    ['Maglia bordeaux','maglia','#7A2F35'],
+    ['Jeans','pantaloni','#4A6B9E'],
+    ['Pantaloni neri','pantaloni','#26262E'],
+    ['Sneakers bianche','scarpe','#EDEDEA'],
+    ['Giacca kaki','giacca','#5A6247'],
+    ['Cappellino nero','cappello','#22232B'],
+  ];
+  state.garments = S.map(([name,cat,color])=>({
+    id: uid(), name, cat, img: makeSample(cat,color), sample:true
+  }));
+}
+
+/* =============== Rendering UI =============== */
+const $ = s => document.querySelector(s);
+let activeFilter = 'tutti';
+let activeTab = 'armadio';
+
+function renderStage(){
+  $('#avatarStage').innerHTML = avatarSVG('st-', state.avatar, state.worn, 'min(34vh,300px)');
+  const row = $('#wornRow');
+  const chips = WEAR_ORDER.filter(s=>state.worn[s] && byId(state.worn[s]));
+  if(!chips.length){
+    row.innerHTML = '<span class="worn-empty">Tocca un capo nell’armadio per vestire l’omino</span>';
+  } else {
+    row.innerHTML = chips.map(s=>{
+      const g = byId(state.worn[s]);
+      return `<span class="worn-chip"><b>${esc(g.name)}</b>
+        <button class="x" data-unwear="${s}" aria-label="Togli ${esc(g.name)}">✕</button></span>`;
+    }).join('');
+  }
+}
+
+function renderWardrobe(){
+  const f = $('#filters');
+  const opts = [{key:'tutti',label:'Tutti'},...CATS];
+  f.innerHTML = opts.map(o=>
+    `<button class="fchip" data-filter="${o.key}" aria-pressed="${o.key===activeFilter}">${o.label}</button>`
+  ).join('');
+  const grid = $('#wardrobeGrid');
+  const items = state.garments.filter(g=>activeFilter==='tutti'||g.cat===activeFilter);
+  grid.innerHTML =
+    `<button class="addcard" id="btnAdd"><span class="plus">+</span>Scansiona capo<span style="font-weight:400;font-size:11px">fotografalo e basta</span></button>` +
+    items.map(g=>{
+      const on = state.worn[g.cat]===g.id;
+      return `<button class="gcard${on?' on':''}" data-wear="${g.id}" aria-pressed="${on}">
+        ${on?'<span class="tag-on">ADDOSSO</span>':''}
+        <span class="del" data-del="${g.id}" role="button" aria-label="Elimina ${esc(g.name)}">✕</span>
+        <img src="${g.img}" alt="${esc(g.name)}">
+        <span class="meta"><span class="name">${esc(g.name)}</span>
+        <span class="cat">${CAT_LABEL[g.cat]}</span></span>
+      </button>`;
+    }).join('');
+}
+
+function renderAvatarPanel(){
+  $('#hRange').value = state.avatar.h; $('#hVal').textContent = state.avatar.h+' cm';
+  $('#wRange').value = state.avatar.w; $('#wVal').textContent = state.avatar.w+' kg';
+  $('#hairStyles').innerHTML = HAIR_STYLES.map(h=>
+    `<button class="ochip" data-hair="${h.key}" aria-pressed="${h.key===state.avatar.hair}">${h.label}</button>`
+  ).join('');
+  $('#hairColors').innerHTML = HAIR_COLORS.map(c=>
+    `<button class="swatch" data-haircolor="${c}" style="background:${c}"
+       aria-pressed="${c===state.avatar.hairColor}" aria-label="Colore capelli ${c}"></button>`
+  ).join('');
+  $('#skinTones').innerHTML = SKIN_TONES.map(c=>
+    `<button class="swatch" data-skin="${c}" style="background:${c}"
+       aria-pressed="${c===state.avatar.skin}" aria-label="Incarnato ${c}"></button>`
+  ).join('');
+}
+
+function outfitItems(worn){
+  return WEAR_ORDER.map(s=>worn[s]&&byId(worn[s])).filter(Boolean);
+}
+function fmtPlan(plan){
+  if(!plan||!plan.date) return '';
+  const d = new Date(plan.date+'T12:00:00');
+  const ds = d.toLocaleDateString('it-IT',{weekday:'short',day:'numeric',month:'short'});
+  return plan.event ? `${ds} · ${plan.event}` : ds;
+}
+function renderOutfits(){
+  const list = $('#outfitList');
+  if(!state.outfits.length){
+    list.innerHTML = `<div class="empty">Nessun outfit salvato.<br>
+      Vesti l’omino e premi <b>Salva outfit</b>.</div>`;
+    return;
+  }
+  list.innerHTML = state.outfits.map((o,i)=>{
+    const items = outfitItems(o.worn).map(g=>esc(g.name)).join(' · ') || 'Capi non più in armadio';
+    const plan = fmtPlan(o.plan);
+    return `<div class="ocard">
+      <div class="mini">${avatarSVG('o'+i+'-', state.avatar, o.worn, '96px')}</div>
+      <div class="obody">
+        <p class="oname">${esc(o.name)}</p>
+        ${plan?`<p class="oplan">📅 ${esc(plan)}</p>`:''}
+        <p class="oitems">${items}</p>
+        <div class="oacts">
+          <button class="sbtn acc" data-load="${o.id}">Indossa</button>
+          <button class="sbtn" data-shareo="${o.id}">Condividi</button>
+          <button class="sbtn" data-plan="${o.id}">${o.plan?'Data':'Pianifica'}</button>
+          <button class="sbtn warn" data-delo="${o.id}">Elimina</button>
+        </div>
+      </div>
+    </div>`;
+  }).join('');
+}
+
+function renderAgenda(){
+  const list = $('#agendaList');
+  const planned = state.outfits.filter(o=>o.plan&&o.plan.date)
+    .sort((a,b)=>a.plan.date.localeCompare(b.plan.date));
+  if(!planned.length){
+    list.innerHTML = `<div class="empty">Niente in programma.<br>
+      Salva un outfit e assegnalo a un <b>giorno o evento</b>.</div>`;
+    return;
+  }
+  const today = new Date(); today.setHours(0,0,0,0);
+  list.innerHTML = planned.map((o,i)=>{
+    const d = new Date(o.plan.date+'T12:00:00');
+    const past = d < today;
+    const day = d.getDate();
+    const mon = d.toLocaleDateString('it-IT',{month:'short'}).replace('.','');
+    return `<div class="acard${past?' past':''}">
+      <div class="date"><span class="d">${day}</span><span class="m">${mon}</span></div>
+      <div class="abody">
+        <p class="ev">${esc(o.plan.event||o.name)}</p>
+        <p class="aname">${esc(o.plan.event?o.name:'Outfit')}</p>
+      </div>
+      <div class="mini">${avatarSVG('a'+i+'-', state.avatar, o.worn, '72px')}</div>
+    </div>`;
+  }).join('');
+}
+
+/* =============== Tabs =============== */
+const ICONS = {
+  armadio:`<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"><path d="M9 4 4.5 6.5 6 9.5 8 8.5 V19 H16 V8.5 L18 9.5 19.5 6.5 15 4 A3 3 0 0 1 9 4 Z"/></svg>`,
+  avatar:`<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><circle cx="12" cy="8" r="4"/><path d="M5 20 Q5 14.5 12 14.5 Q19 14.5 19 20"/></svg>`,
+  outfit:`<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"><path d="M7 4 H17 V20 L12 16.5 7 20 Z"/></svg>`,
+  agenda:`<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><rect x="4" y="6" width="16" height="14" rx="2"/><path d="M4 10 H20 M8 4 V7 M16 4 V7"/></svg>`,
+};
+const TABS = [
+  {key:'armadio', label:'Armadio'},
+  {key:'avatar',  label:'Avatar'},
+  {key:'outfit',  label:'Outfit'},
+  {key:'agenda',  label:'Agenda'},
+];
+function renderTabs(){
+  $('#tabbar').innerHTML = TABS.map(t=>
+    `<button class="tab" role="tab" data-tab="${t.key}" aria-selected="${t.key===activeTab}">
+      ${ICONS[t.key]}${t.label}</button>`
+  ).join('');
+  for(const t of TABS){
+    document.getElementById('panel-'+t.key).hidden = t.key!==activeTab;
+  }
+}
+
+function renderAll(){
+  renderStage(); renderWardrobe(); renderAvatarPanel();
+  renderOutfits(); renderAgenda(); renderTabs();
+}
+
+/* =============== Azioni =============== */
+function esc(s){return String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));}
+function toast(msg){
+  const t = $('#toast'); t.textContent = msg; t.classList.add('show');
+  clearTimeout(toast._t); toast._t = setTimeout(()=>t.classList.remove('show'),2200);
+}
+
+/* Aggiungi capo */
+let pendingImg = null, pendingCat = 'maglia';
+$('#fileInput').addEventListener('change', e=>{
+  const file = e.target.files[0]; e.target.value='';
+  if(!file) return;
+  const img = new Image();
+  const url = URL.createObjectURL(file);
+  img.onload = ()=>{
+    const max = 480, sc = Math.min(1, max/Math.max(img.width,img.height));
+    const cv = document.createElement('canvas');
+    cv.width = Math.round(img.width*sc); cv.height = Math.round(img.height*sc);
+    cv.getContext('2d').drawImage(img,0,0,cv.width,cv.height);
+    URL.revokeObjectURL(url);
+    pendingImg = cv.toDataURL('image/jpeg',.82);
+    $('#addPreview').src = pendingImg;
+    $('#addName').value = '';
+    pendingCat = 'maglia'; renderAddCats();
+    $('#dlgAdd').showModal();
+  };
+  img.onerror = ()=>{ URL.revokeObjectURL(url); toast('Immagine non valida'); };
+  img.src = url;
+});
+function renderAddCats(){
+  $('#addCats').innerHTML = CATS.map(c=>
+    `<button type="button" class="ochip" data-addcat="${c.key}" aria-pressed="${c.key===pendingCat}">${c.label}</button>`
+  ).join('');
+}
+$('#addCats').addEventListener('click', e=>{
+  const b = e.target.closest('[data-addcat]'); if(!b) return;
+  pendingCat = b.dataset.addcat; renderAddCats();
+});
+$('#addCancel').onclick = ()=>$('#dlgAdd').close();
+$('#addConfirm').onclick = ()=>{
+  if(!pendingImg) return;
+  const name = $('#addName').value.trim() || CAT_LABEL[pendingCat];
+  state.garments.unshift({id:uid(), name, cat:pendingCat, img:pendingImg});
+  pendingImg = null; $('#dlgAdd').close();
+  save(); renderWardrobe(); toast('Capo aggiunto all’armadio');
+};
+
+/* Armadio: vesti / elimina / filtri */
+$('#panel-armadio').addEventListener('click', e=>{
+  if(e.target.closest('#btnAdd')){ $('#fileInput').click(); return; }
+  const del = e.target.closest('[data-del]');
+  if(del){
+    e.stopPropagation();
+    const g = byId(del.dataset.del);
+    if(g && confirm(`Eliminare "${g.name}" dall'armadio?`)){
+      state.garments = state.garments.filter(x=>x.id!==g.id);
+      for(const s of WEAR_ORDER) if(state.worn[s]===g.id) state.worn[s]=null;
+      save(); renderStage(); renderWardrobe(); renderOutfits(); renderAgenda();
+    }
+    return;
+  }
+  const f = e.target.closest('[data-filter]');
+  if(f){ activeFilter = f.dataset.filter; renderWardrobe(); return; }
+  const card = e.target.closest('[data-wear]');
+  if(card){
+    const g = byId(card.dataset.wear); if(!g) return;
+    state.worn[g.cat] = state.worn[g.cat]===g.id ? null : g.id;
+    save(); renderStage(); renderWardrobe();
+  }
+});
+
+/* Togli capo dal palco */
+$('#wornRow').addEventListener('click', e=>{
+  const b = e.target.closest('[data-unwear]'); if(!b) return;
+  state.worn[b.dataset.unwear] = null;
+  save(); renderStage(); renderWardrobe();
+});
+
+/* Avatar: dati corpo */
+$('#hRange').addEventListener('input', e=>{
+  state.avatar.h = +e.target.value;
+  $('#hVal').textContent = state.avatar.h+' cm';
+  renderStage();
+});
+$('#wRange').addEventListener('input', e=>{
+  state.avatar.w = +e.target.value;
+  $('#wVal').textContent = state.avatar.w+' kg';
+  renderStage();
+});
+for(const id of ['hRange','wRange']){
+  document.getElementById(id).addEventListener('change', ()=>{
+    save(); renderOutfits(); renderAgenda();
+  });
+}
+
+/* Avatar */
+$('#panel-avatar').addEventListener('click', e=>{
+  const h = e.target.closest('[data-hair]');
+  const hc = e.target.closest('[data-haircolor]');
+  const sk = e.target.closest('[data-skin]');
+  if(h) state.avatar.hair = h.dataset.hair;
+  else if(hc) state.avatar.hairColor = hc.dataset.haircolor;
+  else if(sk) state.avatar.skin = sk.dataset.skin;
+  else return;
+  save(); renderStage(); renderAvatarPanel(); renderOutfits(); renderAgenda();
+});
+
+/* Salva outfit */
+$('#btnSaveOutfit').onclick = ()=>{
+  if(!outfitItems(state.worn).length){ toast('Prima vesti l’omino'); return; }
+  $('#saveName').value=''; $('#saveDate').value=''; $('#saveEvent').value='';
+  $('#dlgSave').showModal();
+};
+$('#saveCancel').onclick = ()=>$('#dlgSave').close();
+$('#saveConfirm').onclick = ()=>{
+  const name = $('#saveName').value.trim() || 'Outfit '+(state.outfits.length+1);
+  const date = $('#saveDate').value, event = $('#saveEvent').value.trim();
+  state.outfits.unshift({
+    id:uid(), name, worn:{...state.worn},
+    plan: date ? {date, event} : null,
+  });
+  $('#dlgSave').close(); save(); renderOutfits(); renderAgenda();
+  toast(date ? 'Outfit salvato e pianificato' : 'Outfit salvato');
+};
+
+/* Outfit: azioni */
+let planTarget = null;
+$('#panel-outfit').addEventListener('click', e=>{
+  const load = e.target.closest('[data-load]');
+  if(load){
+    const o = state.outfits.find(x=>x.id===load.dataset.load); if(!o) return;
+    state.worn = {...o.worn}; save(); renderStage(); renderWardrobe();
+    toast(`Indossi "${o.name}"`); return;
+  }
+  const sh = e.target.closest('[data-shareo]');
+  if(sh){
+    const o = state.outfits.find(x=>x.id===sh.dataset.shareo);
+    if(o) shareOutfit(o.name, o.worn);
+    return;
+  }
+  const pl = e.target.closest('[data-plan]');
+  if(pl){
+    const o = state.outfits.find(x=>x.id===pl.dataset.plan); if(!o) return;
+    planTarget = o.id;
+    $('#planDate').value = o.plan?.date || '';
+    $('#planEvent').value = o.plan?.event || '';
+    $('#dlgPlan').showModal(); return;
+  }
+  const del = e.target.closest('[data-delo]');
+  if(del){
+    const o = state.outfits.find(x=>x.id===del.dataset.delo);
+    if(o && confirm(`Eliminare l'outfit "${o.name}"?`)){
+      state.outfits = state.outfits.filter(x=>x.id!==o.id);
+      save(); renderOutfits(); renderAgenda();
+    }
+  }
+});
+$('#planCancel').onclick = ()=>$('#dlgPlan').close();
+$('#planConfirm').onclick = ()=>{
+  const o = state.outfits.find(x=>x.id===planTarget); if(!o) return;
+  const date = $('#planDate').value;
+  o.plan = date ? {date, event: $('#planEvent').value.trim()} : null;
+  $('#dlgPlan').close(); save(); renderOutfits(); renderAgenda();
+  toast(date ? 'Outfit pianificato' : 'Pianificazione rimossa');
+};
+
+/* Condividi */
+async function shareOutfit(name, worn){
+  try{
+    const blob = await renderPNG(worn, name);
+    const file = new File([blob], 'getyouroutfit.png', {type:'image/png'});
+    if(navigator.canShare && navigator.canShare({files:[file]})){
+      await navigator.share({files:[file], text:`Il mio outfit "${name}" su GetYourOutfit`});
+    } else {
+      const a = document.createElement('a');
+      a.href = URL.createObjectURL(blob); a.download = 'getyouroutfit.png';
+      a.click(); setTimeout(()=>URL.revokeObjectURL(a.href), 5000);
+      toast('Immagine scaricata');
+    }
+  }catch(err){
+    if(err && err.name==='AbortError') return;
+    toast('Condivisione non riuscita');
+  }
+}
+function renderPNG(worn, name){
+  return new Promise((resolve,reject)=>{
+    const svg = avatarSVG('px-', state.avatar, worn, '760px')
+      .replace('<svg ', '<svg xmlns="http://www.w3.org/2000/svg" width="424" height="760" ');
+    const url = URL.createObjectURL(new Blob([svg],{type:'image/svg+xml'}));
+    const img = new Image();
+    img.onload = ()=>{
+      const cv = document.createElement('canvas'); cv.width=600; cv.height=900;
+      const ctx = cv.getContext('2d');
+      const cs = getComputedStyle(document.documentElement);
+      ctx.fillStyle = cs.getPropertyValue('--bg').trim()||'#F2F1EC';
+      ctx.fillRect(0,0,600,900);
+      ctx.drawImage(img,(600-424)/2,40,424,760);
+      ctx.fillStyle = cs.getPropertyValue('--ink').trim()||'#1C1D26';
+      ctx.font = '800 26px system-ui'; ctx.textAlign='center';
+      ctx.fillText('GETYOUROUTFIT', 300, 856);
+      ctx.font = '500 20px system-ui';
+      ctx.fillStyle = cs.getPropertyValue('--muted').trim()||'#6A6B78';
+      ctx.fillText(name, 300, 884);
+      URL.revokeObjectURL(url);
+      cv.toBlob(b=>b?resolve(b):reject(new Error('toBlob')), 'image/png');
+    };
+    img.onerror = ()=>{ URL.revokeObjectURL(url); reject(new Error('svg load')); };
+    img.src = url;
+  });
+}
+$('#btnShare').onclick = ()=>{
+  if(!outfitItems(state.worn).length){ toast('Prima vesti l’omino'); return; }
+  shareOutfit('Look del giorno', state.worn);
+};
+
+/* Tabs */
+$('#tabbar').addEventListener('click', e=>{
+  const t = e.target.closest('[data-tab]'); if(!t) return;
+  activeTab = t.dataset.tab; renderTabs();
+});
+
+/* =============== Avvio =============== */
+if(!load()){ seedSamples(); save(); }
+renderAll();
+</script>
