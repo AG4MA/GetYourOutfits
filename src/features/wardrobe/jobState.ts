@@ -13,6 +13,7 @@ export function failedGarmentSnapshot(
     status: 'failed',
     modelUri: null,
     asset: null,
+    reconstructionArtifact: null,
     job: {
       ...garment.job,
       stage: 'failed',

@@ -3,6 +3,8 @@ import { createStore } from 'zustand/vanilla';
 
 import type { Garment } from '@/domain/types';
 import { EMPTY_WORN } from '@/domain/types';
+import type { DigitalGarment } from '@/services/garment';
+import { MockGarmentService } from '@/services/garment/MockGarmentService';
 
 import { createAvatarSlice } from './avatarSlice';
 import { createOutfitSlice } from './outfitSlice';
@@ -20,9 +22,37 @@ function garment(
     slot,
     status,
     photoUri: `file://${id}.jpg`,
-    modelUri: null,
+    modelUri: status === 'ready' ? `https://cdn.example/${id}.glb` : null,
+    assetPreview: status === 'ready'
+      ? {
+          thumbnailUri: `https://cdn.example/${id}-thumb.png`,
+          turntablePosterUri: `https://cdn.example/${id}-turntable.jpg`,
+          transparentBackground: true,
+        }
+      : null,
     colors: [],
     createdAt: '2026-07-27T12:00:00.000Z',
+  };
+}
+
+function publishableReady(garment: DigitalGarment): DigitalGarment {
+  if (!garment.asset) throw new Error('La fixture ready deve avere un manifest');
+  const lods = garment.asset.lods.map((lod) => ({
+    ...lod,
+    uri: `https://cdn.example/${garment.id}-lod${lod.level}.glb`,
+  }));
+  const modelUri = lods.find((lod) => lod.level === garment.asset?.defaultLod)?.uri;
+  if (!modelUri) throw new Error('La fixture deve avere il default LOD');
+  const preview = {
+    thumbnailUri: `https://cdn.example/${garment.id}-thumb.png`,
+    turntablePosterUri: `https://cdn.example/${garment.id}-turntable.jpg`,
+    transparentBackground: true as const,
+  };
+  return {
+    ...garment,
+    modelUri,
+    assetPreview: preview,
+    asset: { ...garment.asset, lods, preview },
   };
 }
 
@@ -129,5 +159,124 @@ describe('swap e salvataggio outfit', () => {
 
     expect(store.getState().worn).toEqual(EMPTY_WORN);
     expect(store.getState().outfits[0]?.worn).toEqual(EMPTY_WORN);
+  });
+
+  it('mantiene una bozza invisibile e promuove il replacement solo dopo review', async () => {
+    const store = appStore();
+    store.getState().bootstrap([garment('top-1', 'top')]);
+    store.getState().toggleWear('top', 'top-1');
+    store.getState().saveCurrentOutfit({ name: 'Look con originale' });
+
+    const service = new MockGarmentService(0);
+    const pending = await service.scan({ photoUri: 'file:///replacement.jpg' });
+    const ready = publishableReady(await service.poll(pending.id));
+    store.getState().upsertGarmentDraft({
+      garment: ready,
+      replacementTargetId: 'top-1',
+    });
+
+    expect(store.getState().garments.map((item) => item.id)).toEqual(['top-1']);
+    expect(store.getState().garmentDrafts).toHaveLength(1);
+    store.getState().toggleWear('top', ready.id);
+    expect(store.getState().worn.top).toBe('top-1');
+
+    const published = store.getState().publishGarmentDraft(ready.id, {
+      name: 'Top ricostruito',
+      slot: 'top',
+      tags: ['confermato'],
+    });
+
+    expect(published).toMatchObject({ id: ready.id, name: 'Top ricostruito' });
+    expect(store.getState().garments.map((item) => item.id)).toEqual([ready.id]);
+    expect(store.getState().garmentDrafts).toHaveLength(0);
+    expect(store.getState().worn.top).toBe(ready.id);
+    expect(store.getState().outfits[0]?.worn.top).toBe(ready.id);
+  });
+
+  it('non pubblica un risultato mock presentato come ready', async () => {
+    const store = appStore();
+    const service = new MockGarmentService(0);
+    const pending = await service.scan({ photoUri: 'file:///mock.jpg' });
+    const ready = await service.poll(pending.id);
+    store.getState().upsertGarmentDraft({ garment: ready, replacementTargetId: null });
+
+    expect(
+      store.getState().publishGarmentDraft(ready.id, {
+        name: 'Proxy vietato',
+        slot: 'top',
+        tags: [],
+      }),
+    ).toBeUndefined();
+    expect(store.getState().garments).toEqual([]);
+    expect(store.getState().garmentDrafts).toHaveLength(1);
+  });
+
+  it('mantiene il reconstruction artifact reale fuori da armadio e avatar', async () => {
+    const store = appStore();
+    const service = new MockGarmentService(60_000);
+    const pending = await service.scan({ photoUri: 'file:///source.jpg' });
+    const draft: DigitalGarment = {
+      ...pending,
+      reconstructionArtifact: {
+        kind: 'reconstruction-review',
+        uri: 'https://cdn.example/kiri/reconstruction.glb',
+        mimeType: 'model/gltf-binary',
+        byteLength: 18_400_000,
+        sha256: 'b'.repeat(64),
+        textureUris: ['https://cdn.example/kiri/base-color.png'],
+        nativeSafe: true,
+        wearable: false,
+      },
+    };
+    store.getState().upsertGarmentDraft({ garment: draft, replacementTargetId: null });
+
+    expect(
+      store.getState().publishGarmentDraft(draft.id, {
+        name: 'Ricostruzione non validata',
+        slot: draft.slot,
+        tags: [],
+      }),
+    ).toBeUndefined();
+    store.getState().toggleWear(draft.slot, draft.id);
+    expect(store.getState().garments).toEqual([]);
+    expect(store.getState().worn).toEqual(EMPTY_WORN);
+    expect(store.getState().garmentDrafts[0]?.garment.reconstructionArtifact).toEqual(
+      draft.reconstructionArtifact,
+    );
+  });
+
+  it('scartando una bozza lascia intatto il capo da sostituire', async () => {
+    const store = appStore();
+    store.getState().bootstrap([garment('top-1', 'top')]);
+    const pending = await new MockGarmentService().scan({
+      photoUri: 'file:///replacement.jpg',
+    });
+    store.getState().upsertGarmentDraft({
+      garment: pending,
+      replacementTargetId: 'top-1',
+    });
+
+    store.getState().removeGarmentDraft(pending.id);
+
+    expect(store.getState().garments.map((item) => item.id)).toEqual(['top-1']);
+    expect(store.getState().garmentDrafts).toEqual([]);
+  });
+
+  it('ripulisce un replacement target eliminato senza scartare la bozza', async () => {
+    const store = appStore();
+    store.getState().bootstrap([garment('top-1', 'top')]);
+    const pending = await new MockGarmentService().scan({
+      photoUri: 'file:///replacement.jpg',
+    });
+    store.getState().upsertGarmentDraft({
+      garment: pending,
+      replacementTargetId: 'top-1',
+    });
+
+    store.getState().removeGarment('top-1');
+
+    expect(store.getState().garmentDrafts).toEqual([
+      { garment: pending, replacementTargetId: null },
+    ]);
   });
 });

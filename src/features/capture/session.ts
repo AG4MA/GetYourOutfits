@@ -22,6 +22,8 @@ export const DEFAULT_CAPTURE_QUALITY_POLICY: CaptureQualityPolicy = {
   minVideoDurationMs: 2_000,
   maxVideoDurationMs: 30_000,
   maxVideoFileBytes: 150_000_000,
+  maxVideoLongEdge: 1920,
+  maxVideoShortEdge: 1080,
 };
 
 const OPTIONAL_VIEW_ORDER = ['back', 'left', 'right', 'detail'] as const;
@@ -131,6 +133,19 @@ export function validateClothingCapture(
         'video_too_large',
         'error',
         'Il video è troppo pesante. Riduci la durata e riprova.',
+        ['front'],
+      ));
+    }
+    const videoLongEdge = Math.max(session.sourceVideo.width, session.sourceVideo.height);
+    const videoShortEdge = Math.min(session.sourceVideo.width, session.sourceVideo.height);
+    if (
+      videoLongEdge > policy.maxVideoLongEdge ||
+      videoShortEdge > policy.maxVideoShortEdge
+    ) {
+      errors.push(issue(
+        'video_resolution_too_large',
+        'error',
+        `Il video deve essere massimo ${policy.maxVideoLongEdge}×${policy.maxVideoShortEdge}px.`,
         ['front'],
       ));
     }
@@ -260,6 +275,7 @@ export function buildClothingScanRequest(
   });
 
   return {
+    clientRequestId: `${session.id}:${session.updatedAt}`,
     photoUri: front.uri.trim(),
     captureMode: diagnostics.captureMode,
     ...(session.sourceVideo ? { sourceVideoUri: session.sourceVideo.uri.trim() } : {}),

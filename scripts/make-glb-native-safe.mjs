@@ -1,5 +1,5 @@
 import { Buffer } from 'node:buffer';
-import { readFileSync, renameSync, writeFileSync } from 'node:fs';
+import { mkdirSync, readFileSync, renameSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
 
 const GLB_MAGIC = 0x46546c67;
@@ -65,33 +65,188 @@ function serializeGlb(chunks, jsonChunk, document) {
   ]);
 }
 
-function convertEmbeddedImages(document, binaryChunk) {
+function imageBytes(image, imageIndex, document, binaryChunk, sourceDirectory) {
+  if (typeof image.uri === 'string' && image.uri.startsWith('data:')) {
+    const match = /^data:(image\/(?:jpeg|png));base64,([A-Za-z0-9+/]+=*)$/.exec(image.uri);
+    if (!match) fail(`image ${imageIndex} has an unsupported data URI`);
+    return { bytes: Buffer.from(match[2], 'base64'), mimeType: match[1] };
+  }
+
+  if (typeof image.uri === 'string') {
+    const normalizedUri = image.uri.replaceAll('\\', '/');
+    const match = /^ready-player-me-textures\/rpm-\d{2}\.(jpg|png)$/.exec(normalizedUri);
+    if (!match) fail(`image ${imageIndex} has an unsupported external URI`);
+    const mimeType = match[1] === 'png' ? 'image/png' : 'image/jpeg';
+    return {
+      bytes: readFileSync(path.resolve(sourceDirectory, ...normalizedUri.split('/'))),
+      mimeType,
+    };
+  }
+
+  if (image.bufferView === undefined) {
+    fail(`image ${imageIndex} has no embedded data to externalize`);
+  }
+
+  const view = document.bufferViews?.[image.bufferView];
+  if (!view) fail(`image ${imageIndex} references a missing bufferView`);
+  if ((view.buffer ?? 0) !== 0) fail(`image ${imageIndex} is not stored in the GLB buffer`);
+  if (image.mimeType !== 'image/jpeg' && image.mimeType !== 'image/png') {
+    fail(`image ${imageIndex} has unsupported MIME type ${String(image.mimeType)}`);
+  }
+
+  const start = view.byteOffset ?? 0;
+  const end = start + view.byteLength;
+  if (start < 0 || end > binaryChunk.data.byteLength) {
+    fail(`image ${imageIndex} points outside the binary chunk`);
+  }
+
+  return {
+    bytes: binaryChunk.data.subarray(start, end),
+    mimeType: image.mimeType,
+  };
+}
+
+function externalizeImages(
+  document,
+  binaryChunk,
+  sourceDirectory,
+  textureDirectory,
+  textureUriDirectory,
+) {
   const images = document.images ?? [];
-  const bufferViews = document.bufferViews ?? [];
-  let converted = 0;
+  mkdirSync(textureDirectory, { recursive: true });
 
   images.forEach((image, imageIndex) => {
-    if (image.bufferView === undefined) return;
-    const view = bufferViews[image.bufferView];
-    if (!view) fail(`image ${imageIndex} references a missing bufferView`);
-    if ((view.buffer ?? 0) !== 0) fail(`image ${imageIndex} is not stored in the GLB buffer`);
-    if (image.mimeType !== 'image/jpeg' && image.mimeType !== 'image/png') {
-      fail(`image ${imageIndex} has unsupported MIME type ${String(image.mimeType)}`);
-    }
-
-    const start = view.byteOffset ?? 0;
-    const end = start + view.byteLength;
-    if (start < 0 || end > binaryChunk.data.byteLength) {
-      fail(`image ${imageIndex} points outside the binary chunk`);
-    }
-
-    const encoded = binaryChunk.data.subarray(start, end).toString('base64');
-    image.uri = `data:${image.mimeType};base64,${encoded}`;
+    const { bytes, mimeType } = imageBytes(
+      image,
+      imageIndex,
+      document,
+      binaryChunk,
+      sourceDirectory,
+    );
+    const extension = mimeType === 'image/png' ? 'png' : 'jpg';
+    const fileName = `rpm-${String(imageIndex).padStart(2, '0')}.${extension}`;
+    writeFileSync(path.join(textureDirectory, fileName), bytes);
+    image.uri = `${textureUriDirectory}/${fileName}`;
+    image.mimeType = mimeType;
     delete image.bufferView;
-    converted += 1;
   });
 
-  return converted;
+  return images.length;
+}
+
+function collectBufferViewReferences(document) {
+  const references = new Set();
+
+  const visit = (value) => {
+    if (Array.isArray(value)) {
+      value.forEach(visit);
+      return;
+    }
+    if (value === null || typeof value !== 'object') return;
+
+    Object.entries(value).forEach(([key, child]) => {
+      if (key === 'bufferView') {
+        if (!Number.isInteger(child) || child < 0) {
+          fail(`invalid bufferView reference ${String(child)}`);
+        }
+        references.add(child);
+      }
+      visit(child);
+    });
+  };
+
+  visit(document);
+  return references;
+}
+
+function remapBufferViewReferences(document, indexMap) {
+  const visit = (value) => {
+    if (Array.isArray(value)) {
+      value.forEach(visit);
+      return;
+    }
+    if (value === null || typeof value !== 'object') return;
+
+    Object.entries(value).forEach(([key, child]) => {
+      if (key === 'bufferView') {
+        const mapped = indexMap.get(child);
+        if (mapped === undefined) {
+          fail(`bufferView ${String(child)} is still referenced but would be removed`);
+        }
+        value[key] = mapped;
+        return;
+      }
+      visit(child);
+    });
+  };
+
+  visit(document);
+}
+
+function padding(length) {
+  return Buffer.alloc((4 - (length % 4)) % 4);
+}
+
+/**
+ * Removes buffer views no longer referenced after image externalization and
+ * rebuilds buffer 0 without holes. Every retained view is copied byte-for-byte;
+ * only its index and aligned byte offset may change.
+ */
+function compactBinaryBuffer(document, binaryChunk) {
+  const bufferViews = document.bufferViews ?? [];
+  const references = collectBufferViewReferences(document);
+  references.forEach((index) => {
+    if (index >= bufferViews.length) fail(`bufferView reference ${index} is out of range`);
+  });
+
+  const retainedIndices = bufferViews
+    .map((_, index) => index)
+    .filter((index) => references.has(index));
+  const indexMap = new Map(retainedIndices.map((oldIndex, newIndex) => [oldIndex, newIndex]));
+  const retainedViews = retainedIndices.map((index) => bufferViews[index]);
+
+  remapBufferViewReferences(document, indexMap);
+  document.bufferViews = retainedViews;
+
+  const parts = [];
+  let packedLength = 0;
+  for (const view of retainedViews) {
+    if ((view.buffer ?? 0) !== 0) continue;
+    if (!Number.isInteger(view.byteLength) || view.byteLength < 0) {
+      fail(`invalid bufferView byteLength ${String(view.byteLength)}`);
+    }
+
+    const sourceStart = view.byteOffset ?? 0;
+    const sourceEnd = sourceStart + view.byteLength;
+    if (!Number.isInteger(sourceStart) || sourceStart < 0 || sourceEnd > binaryChunk.data.length) {
+      fail(`bufferView [${sourceStart}, ${sourceEnd}) is outside the binary chunk`);
+    }
+
+    const alignment = padding(packedLength);
+    if (alignment.length) {
+      parts.push(alignment);
+      packedLength += alignment.length;
+    }
+
+    const bytes = Buffer.from(binaryChunk.data.subarray(sourceStart, sourceEnd));
+    view.byteOffset = packedLength;
+    parts.push(bytes);
+    packedLength += bytes.length;
+  }
+
+  const buffer = document.buffers?.[0];
+  if (!buffer) fail('buffer 0 is missing');
+  buffer.byteLength = packedLength;
+
+  const chunkPadding = padding(packedLength);
+  binaryChunk.data = Buffer.concat([...parts, chunkPadding]);
+
+  return {
+    removedViews: bufferViews.length - retainedViews.length,
+    packedBytes: packedLength,
+    retainedViews: retainedViews.length,
+  };
 }
 
 const inputArgument = process.argv[2];
@@ -103,12 +258,25 @@ if (!inputArgument || !outputArgument) {
 const inputPath = path.resolve(inputArgument);
 const outputPath = path.resolve(outputArgument);
 const parsed = parseGlb(readFileSync(inputPath));
-const converted = convertEmbeddedImages(parsed.document, parsed.binaryChunk);
+const textureUriDirectory = 'ready-player-me-textures';
+const textureDirectory = path.join(path.dirname(outputPath), textureUriDirectory);
+const converted = externalizeImages(
+  parsed.document,
+  parsed.binaryChunk,
+  path.dirname(inputPath),
+  textureDirectory,
+  textureUriDirectory,
+);
+const compaction = compactBinaryBuffer(parsed.document, parsed.binaryChunk);
 const output = serializeGlb(parsed.chunks, parsed.jsonChunk, parsed.document);
 const temporaryPath = `${outputPath}.native-safe.tmp`;
 writeFileSync(temporaryPath, output);
 renameSync(temporaryPath, outputPath);
 
 process.stdout.write(
-  `${path.basename(outputPath)}: ${converted} embedded image${converted === 1 ? '' : 's'} converted losslessly\n`,
+  [
+    `${path.basename(outputPath)}: ${converted} texture${converted === 1 ? '' : 's'} externalized losslessly for Metro`,
+    `${compaction.removedViews} unreferenced bufferView${compaction.removedViews === 1 ? '' : 's'} removed`,
+    `${compaction.retainedViews} bufferViews retained byte-for-byte (${compaction.packedBytes} BIN bytes)`,
+  ].join('\n') + '\n',
 );

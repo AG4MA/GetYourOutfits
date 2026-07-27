@@ -1,5 +1,5 @@
 import * as Haptics from 'expo-haptics';
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   AccessibilityInfo,
   Animated,
@@ -38,6 +38,8 @@ interface DressingRoomProps {
   sceneMode?: AvatarSceneMode;
   /** Altezza esplicita del viewport, utile per editor immersivi. */
   height?: number;
+  /** Mantiene il layout montato ma rilascia il Canvas GL quando la tab non è attiva. */
+  active?: boolean;
   modelForGarment?: (garment: Garment) => Avatar3DAsset | undefined;
   baseAvatarAsset?: Avatar3DAsset | false;
   wardrobeGarments?: Garment[];
@@ -55,12 +57,14 @@ export function DressingRoom({
   environment = 'atelier',
   sceneMode = 'studio',
   height,
+  active = true,
   modelForGarment,
   baseAvatarAsset,
   wardrobeGarments,
 }: DressingRoomProps) {
   const theme = useTheme();
   const [feedback, setFeedback] = useState<string | null>(null);
+  const [sceneState, setSceneState] = useState<'loading' | 'ready' | 'error'>('loading');
   const [reduceMotion, setReduceMotion] = useState(false);
   const previousWorn = useRef<WornGarments | null>(null);
   const [entrance] = useState(() => new Animated.Value(0));
@@ -69,6 +73,7 @@ export function DressingRoom({
 
   const compact = variant === 'compact';
   const roomHeight = height ?? (sceneMode === 'editor' ? 500 : compact ? 410 : 460);
+  const overlayInk = theme.isDark ? theme.colors.text : theme.colors.surfaceRaised;
   const wornKey = WARDROBE_SLOTS.map((slot) => worn[slot] ?? '-').join('|');
 
   const wornGarments = useMemo(
@@ -158,11 +163,18 @@ export function DressingRoom({
     return () => animation.stop();
   }, [feedbackOpacity, reduceMotion, resolve, swapScale, worn, wornKey]);
 
-  const statusLabel = failedCount
-    ? `${failedCount} ${failedCount === 1 ? 'capo da rivedere' : 'capi da rivedere'}`
-    : processingCount
-      ? `${processingCount} ${processingCount === 1 ? 'capo in rendering' : 'capi in rendering'}`
-      : 'Anteprima aggiornata';
+  const handleSceneReady = useCallback(() => setSceneState('ready'), []);
+  const handleSceneError = useCallback(() => setSceneState('error'), []);
+  const statusLabel =
+    sceneState === 'error'
+      ? 'Verifica 3D richiesta'
+      : sceneState === 'loading'
+        ? 'Caricamento avatar'
+        : failedCount
+          ? `${failedCount} ${failedCount === 1 ? 'capo da rivedere' : 'capi da rivedere'}`
+          : processingCount
+            ? `${processingCount} ${processingCount === 1 ? 'capo in rendering' : 'capi in rendering'}`
+            : 'Anteprima aggiornata';
 
   return (
     <View
@@ -196,32 +208,40 @@ export function DressingRoom({
           resolve={resolve}
           environment={environment}
           sceneMode={sceneMode}
+          active={active}
           interactive={interactive}
           modelForGarment={modelForGarment}
           baseAvatarAsset={baseAvatarAsset}
           wardrobeGarments={wardrobeGarments}
+          onReady={handleSceneReady}
+          onError={handleSceneError}
         />
       </Animated.View>
 
       {sceneMode !== 'editor' ? (
-        <View style={styles.topBar} pointerEvents="none">
-          <View style={[styles.pill, { backgroundColor: theme.colors.text }]}>
-            <Text style={[styles.pillText, { color: theme.colors.bg }]}>LOOK · {wornGarments.length}/5</Text>
+        <View
+          style={[styles.topBar, { backgroundColor: theme.colors.overlay }]}
+          pointerEvents="none"
+        >
+          <View style={styles.lookStatus}>
+            <Text style={[styles.lookText, { color: overlayInk }]}>LOOK {wornGarments.length}/5</Text>
           </View>
-          <View style={[styles.statusPill, { backgroundColor: theme.colors.surface }]}>
+          <View style={styles.renderStatus}>
             <View
               style={[
                 styles.statusDot,
                 {
-                  backgroundColor: failedCount
+                  backgroundColor: sceneState === 'error' || failedCount
                     ? theme.colors.danger
-                    : processingCount
+                    : sceneState === 'loading' || processingCount
                       ? theme.colors.warning
                       : theme.colors.success,
                 },
               ]}
             />
-            <Text style={[styles.statusText, { color: theme.colors.text }]}>{statusLabel}</Text>
+            <Text numberOfLines={1} style={[styles.statusText, { color: overlayInk }]}>
+              {statusLabel}
+            </Text>
           </View>
         </View>
       ) : null}
@@ -249,42 +269,43 @@ const styles = StyleSheet.create({
     overflow: 'hidden',
     position: 'relative',
     shadowColor: '#000000',
-    shadowOpacity: 0.1,
-    shadowRadius: 16,
-    shadowOffset: { width: 0, height: 8 },
-    elevation: 3,
+    shadowOpacity: 0.07,
+    shadowRadius: 12,
+    shadowOffset: { width: 0, height: 6 },
+    elevation: 2,
   },
   avatar3d: { ...StyleSheet.absoluteFillObject },
   topBar: {
     position: 'absolute',
-    top: 12,
-    left: 12,
-    right: 12,
+    top: 10,
+    left: 10,
+    right: 10,
+    minHeight: 32,
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'space-between',
     gap: 8,
+    paddingHorizontal: 10,
+    borderRadius: 10,
   },
-  pill: { paddingHorizontal: 10, paddingVertical: 6, borderRadius: 999 },
-  pillText: { fontSize: 9, fontWeight: '800', letterSpacing: 0.8 },
-  statusPill: {
-    maxWidth: '68%',
+  lookStatus: { flexDirection: 'row', alignItems: 'center' },
+  lookText: { fontSize: 8, fontWeight: '900', letterSpacing: 1 },
+  renderStatus: {
+    maxWidth: '72%',
     flexDirection: 'row',
     alignItems: 'center',
     gap: 6,
-    paddingHorizontal: 9,
-    paddingVertical: 6,
-    borderRadius: 999,
   },
-  statusDot: { width: 7, height: 7, borderRadius: 4 },
-  statusText: { flexShrink: 1, fontSize: 10, fontWeight: '700' },
+  statusDot: { width: 6, height: 6, borderRadius: 3 },
+  statusText: { flexShrink: 1, fontSize: 9, fontWeight: '700' },
   feedback: {
     position: 'absolute',
     alignSelf: 'center',
-    top: 48,
-    paddingHorizontal: 12,
-    paddingVertical: 7,
-    borderRadius: 999,
+    top: 50,
+    minHeight: 32,
+    justifyContent: 'center',
+    paddingHorizontal: 11,
+    borderRadius: 10,
   },
   feedbackText: { fontSize: 11, fontWeight: '800' },
 });

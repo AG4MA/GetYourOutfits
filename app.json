@@ -46,7 +46,7 @@
     },
     "extra": {
       "apiBaseUrl": "https://api.getyouroutfit.dev",
-      "useMockBackend": true,
+      "useMockBackend": false,
       "router": {},
       "eas": {
         "projectId": "c926caf8-d029-4050-937a-637ed5b6788b"

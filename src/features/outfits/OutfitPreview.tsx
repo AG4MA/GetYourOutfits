@@ -1,10 +1,10 @@
 import { Ionicons } from '@expo/vector-icons';
 import { Image } from 'expo-image';
-import { StyleSheet, Text, View, type StyleProp, type ViewStyle } from 'react-native';
+import { StyleSheet, View, type StyleProp, type ViewStyle } from 'react-native';
 
 import type { Garment, WardrobeSlot } from '@/domain/types';
+import { hasRealGarmentPresentation } from '@/services/garment/assetReadiness';
 import { useTheme } from '@/theme/ThemeProvider';
-import { isColorPhoto } from '@/utils/photo';
 
 const PREVIEW_PRIORITY: Record<WardrobeSlot, number> = {
   jacket: 0,
@@ -22,17 +22,17 @@ interface OutfitPreviewProps {
 
 function GarmentVisual({ garment }: { garment: Garment }) {
   const theme = useTheme();
-  return isColorPhoto(garment.photoUri) ? (
-    <View style={[styles.colorVisual, { backgroundColor: garment.photoUri }]}>
-      <Ionicons name="shirt-outline" size={18} color="rgba(255,255,255,0.82)" />
-    </View>
-  ) : (
+  return hasRealGarmentPresentation(garment) ? (
     <Image
-      source={{ uri: garment.photoUri }}
-      contentFit="cover"
+      source={{ uri: garment.assetPreview.turntablePosterUri }}
+      contentFit="contain"
       transition={140}
       style={[styles.image, { backgroundColor: theme.colors.surfaceAlt }]}
     />
+  ) : (
+    <View style={[styles.missingVisual, { backgroundColor: theme.colors.surfaceAlt }]}>
+      <Ionicons name="warning-outline" size={18} color={theme.colors.danger} />
+    </View>
   );
 }
 
@@ -40,12 +40,11 @@ function GarmentVisual({ garment }: { garment: Garment }) {
 export function OutfitPreview({ garments, variant = 'card', style }: OutfitPreviewProps) {
   const theme = useTheme();
   const compact = variant === 'compact';
-  const ordered = [...garments].sort(
-    (left, right) => PREVIEW_PRIORITY[left.slot] - PREVIEW_PRIORITY[right.slot],
-  );
+  const ordered = garments
+    .filter(hasRealGarmentPresentation)
+    .sort((left, right) => PREVIEW_PRIORITY[left.slot] - PREVIEW_PRIORITY[right.slot]);
   const hero = ordered[0];
   const supporting = ordered.slice(1, compact ? 3 : 4);
-  const containsDemo = ordered.some((garment) => isColorPhoto(garment.photoUri));
 
   return (
     <View
@@ -90,11 +89,6 @@ export function OutfitPreview({ garments, variant = 'card', style }: OutfitPrevi
           <Ionicons name="time-outline" size={compact ? 9 : 11} color="#FFFFFF" />
         </View>
       ) : null}
-      {containsDemo ? (
-        <View style={[styles.demo, compact && styles.demoCompact]}>
-          <Text style={[styles.demoText, compact && styles.demoTextCompact]}>DEMO</Text>
-        </View>
-      ) : null}
     </View>
   );
 }
@@ -109,7 +103,7 @@ const styles = StyleSheet.create({
   },
   rootCompact: { borderRadius: 14 },
   image: { width: '100%', height: '100%' },
-  colorVisual: {
+  missingVisual: {
     width: '100%',
     height: '100%',
     alignItems: 'center',
@@ -149,17 +143,4 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'center',
   },
-  demo: {
-    position: 'absolute',
-    top: 7,
-    left: 7,
-    minHeight: 20,
-    justifyContent: 'center',
-    paddingHorizontal: 6,
-    borderRadius: 7,
-    backgroundColor: 'rgba(16,18,17,0.76)',
-  },
-  demoCompact: { top: 3, left: 3, minHeight: 14, paddingHorizontal: 4, borderRadius: 5 },
-  demoText: { color: '#FFFFFF', fontSize: 7, fontWeight: '900', letterSpacing: 0.7 },
-  demoTextCompact: { fontSize: 5, letterSpacing: 0.4 },
 });

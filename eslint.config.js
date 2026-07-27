@@ -7,6 +7,7 @@ module.exports = defineConfig([
     '.expo/**',
     '.expo-export-check/**',
     'dist/**',
+    'backend/**',
     'node_modules/**',
     'prototype/**',
   ]),

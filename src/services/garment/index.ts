@@ -36,4 +36,5 @@ export type {
   GarmentCaptureView,
   GarmentJobStage,
   GarmentProcessingJob,
+  GarmentReconstructionArtifact,
 } from './GarmentAssetContract';

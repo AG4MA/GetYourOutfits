@@ -100,7 +100,7 @@ export function AvatarEditorControls({ avatar, onChange }: AvatarEditorControlsP
     >
       <View style={styles.panelHeader}>
         <View>
-          <Text style={[styles.eyebrow, { color: theme.colors.accent }]}>EDITOR LIVE</Text>
+          <Text style={[styles.eyebrow, { color: theme.colors.accent }]}>EDITOR AVATAR</Text>
           <Text style={[styles.title, { color: theme.colors.text }]}>{activeLabel}</Text>
         </View>
         <View style={[styles.savedBadge, { backgroundColor: theme.colors.accentSoft }]}>
@@ -138,7 +138,7 @@ export function AvatarEditorControls({ avatar, onChange }: AvatarEditorControlsP
             >
               <Ionicons
                 name={item.icon}
-                size={19}
+                size={17}
                 color={selected ? theme.colors.accentInk : theme.colors.textMuted}
               />
               <Text
@@ -200,7 +200,7 @@ export function AvatarEditorControls({ avatar, onChange }: AvatarEditorControlsP
                 }
                 onPress={() => commit({ hairStyle: style })}
               >
-                <Ionicons name="person" size={36} color={avatar.hairColor} />
+                <Ionicons name="person" size={28} color={avatar.hairColor} />
               </OptionCard>
             ))}
           </OptionRail>
@@ -223,7 +223,7 @@ export function AvatarEditorControls({ avatar, onChange }: AvatarEditorControlsP
                 selected={bodyPreset.id === preset.id}
                 onPress={() => commit({ weightKg: preset.weightKg })}
               >
-                <Ionicons name={preset.icon} size={36} color={theme.colors.text} />
+                <Ionicons name={preset.icon} size={28} color={theme.colors.text} />
               </OptionCard>
             ))}
           </OptionRail>
@@ -265,7 +265,7 @@ export function AvatarEditorControls({ avatar, onChange }: AvatarEditorControlsP
 
       {category === 'details' ? (
         <View style={styles.controlStack}>
-          <Text style={[styles.subheading, { color: theme.colors.text }]}>Accessori viso</Text>
+          <Text style={[styles.subheading, styles.sectionInset, { color: theme.colors.text }]}>Accessori viso</Text>
           <OptionRail>
             {([
               { value: 'none', label: 'Nessuno', icon: 'remove-circle-outline' },
@@ -277,7 +277,7 @@ export function AvatarEditorControls({ avatar, onChange }: AvatarEditorControlsP
                 selected={avatar.accessory === item.value}
                 onPress={() => commit({ accessory: item.value as AvatarAccessory })}
               >
-                <Ionicons name={item.icon} size={36} color={theme.colors.text} />
+                <Ionicons name={item.icon} size={28} color={theme.colors.text} />
               </OptionCard>
             ))}
           </OptionRail>
@@ -464,53 +464,73 @@ function isDarkColor(color: string) {
 const styles = StyleSheet.create({
   panel: {
     borderWidth: StyleSheet.hairlineWidth,
-    borderRadius: 28,
-    paddingVertical: 20,
-    shadowOpacity: 0.08,
-    shadowRadius: 18,
-    shadowOffset: { width: 0, height: 8 },
-    elevation: 4,
+    borderRadius: 18,
+    paddingVertical: 12,
+    shadowOpacity: 0.05,
+    shadowRadius: 9,
+    shadowOffset: { width: 0, height: 4 },
+    elevation: 2,
   },
   panelHeader: {
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'space-between',
-    paddingHorizontal: 20,
-    marginBottom: 16,
+    paddingHorizontal: 14,
+    marginBottom: 10,
   },
-  eyebrow: { fontSize: 9, fontWeight: '900', letterSpacing: 1.65, marginBottom: 3 },
-  title: { fontSize: 23, fontWeight: '800', letterSpacing: -0.55 },
-  savedBadge: { flexDirection: 'row', alignItems: 'center', gap: 6, paddingHorizontal: 10, paddingVertical: 7, borderRadius: 999 },
-  savedDot: { width: 6, height: 6, borderRadius: 3 },
-  savedText: { fontSize: 9, fontWeight: '900', letterSpacing: 1.05 },
-  categoryRail: { paddingHorizontal: 16, gap: 8 },
-  category: { minWidth: 72, alignItems: 'center', gap: 5, paddingHorizontal: 12, paddingVertical: 11, borderRadius: 18, borderWidth: 1 },
-  categoryLabel: { fontSize: 11, fontWeight: '700' },
-  divider: { height: StyleSheet.hairlineWidth, marginHorizontal: 20, marginVertical: 18 },
-  controlStack: { gap: 20 },
-  optionRail: { paddingHorizontal: 16, paddingBottom: 2, gap: 10 },
-  optionCard: { width: 92, minHeight: 104, borderWidth: 1.5, borderRadius: 20, padding: 10, alignItems: 'center', justifyContent: 'center', position: 'relative' },
-  optionVisual: { height: 53, alignItems: 'center', justifyContent: 'center' },
-  optionLabel: { fontSize: 11, fontWeight: '700', marginTop: 5, textAlign: 'center' },
-  check: { position: 'absolute', right: 7, top: 7, width: 19, height: 19, borderRadius: 10, alignItems: 'center', justifyContent: 'center' },
-  faceShape: { width: 44, height: 49, alignItems: 'center', justifyContent: 'center' },
-  faceEyes: { flexDirection: 'row', gap: 12, marginTop: 8 },
+  eyebrow: { fontSize: 8, fontWeight: '900', letterSpacing: 1.35, marginBottom: 1 },
+  title: { fontSize: 18, lineHeight: 22, fontWeight: '800', letterSpacing: -0.35 },
+  savedBadge: { flexDirection: 'row', alignItems: 'center', gap: 5, paddingHorizontal: 8, paddingVertical: 5, borderRadius: 8 },
+  savedDot: { width: 5, height: 5, borderRadius: 3 },
+  savedText: { fontSize: 8, fontWeight: '900', letterSpacing: 0.85 },
+  categoryRail: { paddingHorizontal: 10, gap: 4 },
+  category: {
+    minWidth: 64,
+    minHeight: 48,
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: 2,
+    paddingHorizontal: 8,
+    paddingVertical: 4,
+    borderRadius: 11,
+    borderWidth: 1,
+  },
+  categoryLabel: { fontSize: 9, fontWeight: '800' },
+  divider: { height: StyleSheet.hairlineWidth, marginHorizontal: 14, marginVertical: 10 },
+  controlStack: { gap: 13 },
+  optionRail: { paddingHorizontal: 12, paddingBottom: 2, gap: 8 },
+  optionCard: {
+    width: 78,
+    minHeight: 84,
+    borderWidth: 1,
+    borderRadius: 14,
+    padding: 6,
+    alignItems: 'center',
+    justifyContent: 'center',
+    position: 'relative',
+  },
+  optionVisual: { height: 39, alignItems: 'center', justifyContent: 'center' },
+  optionLabel: { fontSize: 10, fontWeight: '700', marginTop: 3, textAlign: 'center' },
+  check: { position: 'absolute', right: 5, top: 5, width: 18, height: 18, borderRadius: 9, alignItems: 'center', justifyContent: 'center' },
+  faceShape: { width: 34, height: 39, alignItems: 'center', justifyContent: 'center' },
+  faceEyes: { flexDirection: 'row', gap: 9, marginTop: 6 },
   faceEye: { width: 3, height: 3, borderRadius: 2, backgroundColor: '#252525' },
-  faceMouth: { width: 11, height: 2, borderRadius: 1, backgroundColor: 'rgba(60,25,25,0.5)', marginTop: 10 },
-  colorSection: { gap: 11, paddingHorizontal: 20 },
-  subheading: { fontSize: 13, fontWeight: '800', letterSpacing: -0.1, paddingHorizontal: 20 },
-  colorRail: { gap: 10, paddingRight: 20 },
-  colorOuter: { width: 43, height: 43, borderRadius: 22, borderWidth: 2, padding: 3, alignItems: 'center', justifyContent: 'center' },
-  colorOuterLarge: { width: 55, height: 55, borderRadius: 28 },
-  colorInner: { width: 33, height: 33, borderRadius: 17 },
-  colorInnerLarge: { width: 43, height: 43, borderRadius: 22 },
+  faceMouth: { width: 9, height: 2, borderRadius: 1, backgroundColor: 'rgba(60,25,25,0.5)', marginTop: 7 },
+  colorSection: { gap: 8, paddingHorizontal: 14 },
+  subheading: { fontSize: 11, fontWeight: '800', letterSpacing: -0.05 },
+  sectionInset: { paddingHorizontal: 14 },
+  colorRail: { gap: 8, paddingRight: 14 },
+  colorOuter: { width: 44, height: 44, borderRadius: 22, borderWidth: 2, padding: 3, alignItems: 'center', justifyContent: 'center' },
+  colorOuterLarge: { width: 48, height: 48, borderRadius: 24 },
+  colorInner: { width: 34, height: 34, borderRadius: 17 },
+  colorInnerLarge: { width: 38, height: 38, borderRadius: 19 },
   colorCheck: { position: 'absolute' },
-  helper: { fontSize: 12, lineHeight: 18, paddingHorizontal: 20, marginTop: -2 },
-  measurements: { flexDirection: 'row', paddingHorizontal: 16, gap: 10 },
-  measurement: { flex: 1, minWidth: 0, borderRadius: 19, padding: 13, gap: 11 },
-  measureLabel: { fontSize: 10, fontWeight: '800', letterSpacing: 0.6, textTransform: 'uppercase' },
-  measureValue: { fontSize: 20, fontWeight: '800', marginTop: 2 },
-  measureUnit: { fontSize: 11, fontWeight: '600' },
-  measureActions: { flexDirection: 'row', gap: 7 },
-  measureButton: { width: 36, height: 34, borderRadius: 12, alignItems: 'center', justifyContent: 'center' },
+  helper: { fontSize: 11, lineHeight: 16, paddingHorizontal: 14 },
+  measurements: { flexDirection: 'row', paddingHorizontal: 12, gap: 8 },
+  measurement: { flex: 1, minWidth: 0, borderRadius: 14, padding: 10, gap: 8 },
+  measureLabel: { fontSize: 9, fontWeight: '800', letterSpacing: 0.55, textTransform: 'uppercase' },
+  measureValue: { fontSize: 18, fontWeight: '800', marginTop: 1 },
+  measureUnit: { fontSize: 10, fontWeight: '600' },
+  measureActions: { flexDirection: 'row', gap: 6 },
+  measureButton: { width: 44, height: 44, borderRadius: 11, alignItems: 'center', justifyContent: 'center' },
 });

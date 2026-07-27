@@ -41,8 +41,8 @@ export function Chip({ label, selected = false, onPress }: ChipProps) {
 
 const styles = StyleSheet.create({
   base: {
-    minHeight: 38,
-    paddingHorizontal: 15,
+    minHeight: 44,
+    paddingHorizontal: 14,
     alignItems: 'center',
     justifyContent: 'center',
     borderWidth: 1,

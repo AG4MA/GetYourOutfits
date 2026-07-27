@@ -74,6 +74,7 @@ describe('clothing capture session', () => {
     ]);
 
     expect(buildClothingScanRequest(capture, { name: ' Giacca ', slot: 'jacket' })).toEqual({
+      clientRequestId: `capture_test:${NOW}`,
       photoUri: 'file:///capture/front.jpg',
       name: 'Giacca',
       slot: 'jacket',
@@ -102,11 +103,30 @@ describe('clothing capture session', () => {
       captureMode: 'video_orbit',
     });
     expect(buildClothingScanRequest(withVideo)).toEqual({
+      clientRequestId: `capture_test:${NOW}`,
       photoUri: 'file:///capture/poster.jpg',
       sourceVideoUri: 'file:///capture/orbit.mp4',
       sourceVideoMimeType: 'video/mp4',
       captureMode: 'video_orbit',
     });
+  });
+
+  it('rifiuta un video 4K prima di inviarlo al provider 1080p', () => {
+    const withPoster = session([photo('front', { uri: 'file:///capture/poster.jpg' })]);
+    const withVideo = setCaptureVideo(withPoster, {
+      uri: 'file:///capture/orbit-4k.mp4',
+      posterUri: 'file:///capture/poster.jpg',
+      width: 3840,
+      height: 2160,
+      durationMs: 8_000,
+      mimeType: 'video/mp4',
+    }, NOW);
+
+    expect(validateClothingCapture(withVideo)).toMatchObject({
+      valid: false,
+      errors: [expect.objectContaining({ code: 'video_resolution_too_large' })],
+    });
+    expect(() => buildClothingScanRequest(withVideo)).toThrow(CaptureQualityError);
   });
 
   it('non costruisce richieste quando il quality gate fallisce', () => {

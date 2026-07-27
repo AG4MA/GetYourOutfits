@@ -57,6 +57,8 @@ export interface CaptureQualityPolicy {
   minVideoDurationMs: number;
   maxVideoDurationMs: number;
   maxVideoFileBytes: number;
+  maxVideoLongEdge: number;
+  maxVideoShortEdge: number;
 }
 
 export type CaptureIssueCode =
@@ -71,6 +73,7 @@ export type CaptureIssueCode =
   | 'video_too_short'
   | 'video_too_long'
   | 'video_too_large'
+  | 'video_resolution_too_large'
   | 'inconsistent_orientation'
   | 'single_view_only';
 

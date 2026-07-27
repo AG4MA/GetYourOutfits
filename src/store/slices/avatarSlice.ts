@@ -2,6 +2,7 @@ import type { StateCreator } from 'zustand';
 
 import type { Avatar, WardrobeSlot, WornGarments } from '@/domain/types';
 import { EMPTY_WORN } from '@/domain/types';
+import { hasRealGarmentPresentation } from '@/services/garment/assetReadiness';
 
 import { normalizeWorn } from '../integrity';
 import type { AppState } from '../types';
@@ -42,7 +43,12 @@ export const createAvatarSlice: StateCreator<AppState, [], [], AvatarSlice> = (
   toggleWear: (slot, garmentId) =>
     set((s) => {
       const garment = s.garments.find((item) => item.id === garmentId);
-      if (!garment || garment.slot !== slot || garment.status !== 'ready') {
+      if (
+        !garment ||
+        garment.slot !== slot ||
+        garment.status !== 'ready' ||
+        !hasRealGarmentPresentation(garment)
+      ) {
         return {};
       }
       return {

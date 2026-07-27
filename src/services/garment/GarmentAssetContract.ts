@@ -165,10 +165,26 @@ export interface GarmentAssetManifest {
   };
 }
 
+/**
+ * Primo GLB reale prodotto dalla ricostruzione. È visualizzabile in review, ma
+ * non è ancora un asset di armadio: niente rig/attachment/LOD/preview impliciti.
+ */
+export interface GarmentReconstructionArtifact {
+  kind: 'reconstruction-review';
+  uri: string;
+  mimeType: 'model/gltf-binary';
+  byteLength: number;
+  sha256: string;
+  textureUris: string[];
+  nativeSafe: true;
+  wearable: false;
+}
+
 /** Ritorno completo del service; resta assegnabile a Garment per la UI esistente. */
 export type DigitalGarment = Garment & {
   job: GarmentProcessingJob;
   asset: GarmentAssetManifest | null;
+  reconstructionArtifact: GarmentReconstructionArtifact | null;
 };
 
 export function parseGarmentEnvelope(value: unknown): DigitalGarment {
@@ -204,7 +220,22 @@ function parseDigitalGarment(value: unknown): DigitalGarment {
 
   const job = parseJob(value.job, value);
   const asset = value.asset === null ? null : parseAsset(value.asset, value.slot as WardrobeSlot);
-  validateStateCoherence(value.status, value.modelUri, job, asset, value);
+  if (value.reconstructionArtifact != null && value.reviewArtifact != null) {
+    throw contractError('Artifact di review duplicato', value);
+  }
+  const rawReconstructionArtifact =
+    value.reconstructionArtifact ?? value.reviewArtifact ?? null;
+  const reconstructionArtifact = rawReconstructionArtifact === null
+    ? null
+    : parseReconstructionArtifact(rawReconstructionArtifact, photoUri);
+  validateStateCoherence(
+    value.status,
+    value.modelUri,
+    job,
+    asset,
+    reconstructionArtifact,
+    value,
+  );
 
   return {
     id,
@@ -213,11 +244,71 @@ function parseDigitalGarment(value: unknown): DigitalGarment {
     status: value.status,
     photoUri,
     modelUri: value.modelUri,
+    assetPreview: asset
+      ? {
+          thumbnailUri: asset.preview.thumbnailUri,
+          turntablePosterUri: asset.preview.turntablePosterUri,
+          transparentBackground: asset.preview.transparentBackground,
+        }
+      : null,
     colors: [...value.colors],
     ...(Array.isArray(value.tags) ? { tags: [...value.tags] as string[] } : {}),
     createdAt,
     job,
     asset,
+    reconstructionArtifact,
+  };
+}
+
+function parseReconstructionArtifact(
+  value: unknown,
+  photoUri: string,
+): GarmentReconstructionArtifact {
+  if (
+    !isRecord(value) ||
+    value.kind !== 'reconstruction-review' ||
+    value.mimeType !== 'model/gltf-binary' ||
+    value.nativeSafe !== true ||
+    value.wearable !== false
+  ) {
+    throw contractError('Artifact di ricostruzione non valido o indossabile', value);
+  }
+  const uri = requiredString(value.uri, 'reconstructionArtifact.uri', value);
+  const normalizedUri = uri.trim();
+  const path = normalizedUri.split(/[?#]/, 1)[0];
+  if (
+    normalizedUri.startsWith('mock://') ||
+    !path ||
+    !/\.glb$/i.test(path) ||
+    normalizedUri === photoUri.trim()
+  ) {
+    throw contractError('Artifact di ricostruzione privo di un GLB reale', value);
+  }
+  if (!Array.isArray(value.textureUris) || !value.textureUris.every(isNonEmptyString)) {
+    throw contractError('Texture artifact non valide', value);
+  }
+  const textureUris = value.textureUris.map((textureUri) => textureUri.trim());
+  if (
+    textureUris.some(
+      (textureUri) =>
+        textureUri.startsWith('mock://') || textureUri === photoUri.trim(),
+    )
+  ) {
+    throw contractError('Texture artifact non reali o coincidenti con la sorgente', value);
+  }
+  return {
+    kind: 'reconstruction-review',
+    uri: normalizedUri,
+    mimeType: 'model/gltf-binary',
+    byteLength: positiveInteger(
+      value.byteLength,
+      'reconstructionArtifact.byteLength',
+      value,
+    ),
+    sha256: sha256(value.sha256, 'reconstructionArtifact.sha256', value),
+    textureUris,
+    nativeSafe: true,
+    wearable: false,
   };
 }
 
@@ -477,7 +568,14 @@ function parseQuality(value: unknown, body: unknown): GarmentAssetManifest['qual
   return { captureMode: value.captureMode, geometryConfidence, textureCoverage };
 }
 
-function validateStateCoherence(status: GarmentStatus, modelUri: unknown, job: GarmentProcessingJob, asset: GarmentAssetManifest | null, body: unknown): void {
+function validateStateCoherence(
+  status: GarmentStatus,
+  modelUri: unknown,
+  job: GarmentProcessingJob,
+  asset: GarmentAssetManifest | null,
+  reconstructionArtifact: GarmentReconstructionArtifact | null,
+  body: unknown,
+): void {
   if (status === 'ready') {
     if (
       job.stage !== 'ready' ||
@@ -493,6 +591,12 @@ function validateStateCoherence(status: GarmentStatus, modelUri: unknown, job: G
     if (modelUri !== defaultUri) throw contractError('modelUri non punta al default LOD', body);
   } else if (asset !== null || modelUri !== null) {
     throw contractError('Asset/modelUri presenti prima dello stato ready', body);
+  }
+  if (status !== 'processing' && reconstructionArtifact !== null) {
+    throw contractError(
+      'Artifact di ricostruzione ammesso soltanto durante processing',
+      body,
+    );
   }
   if (status === 'failed' && job.stage !== 'failed' && job.stage !== 'cancelled') {
     throw contractError('Garment failed con job non terminale', body);

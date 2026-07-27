@@ -1,4 +1,5 @@
 import { Ionicons } from '@expo/vector-icons';
+import { useIsFocused } from '@react-navigation/native';
 import { useMemo, useState } from 'react';
 import { Alert, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 
@@ -6,7 +7,12 @@ import { Chip } from '@/components/Chip';
 import { Screen } from '@/components/Screen';
 import { env } from '@/config/env';
 import { SLOT_LABEL } from '@/domain/labels';
-import { WARDROBE_SLOTS, type Garment, type WardrobeSlot } from '@/domain/types';
+import {
+  WARDROBE_SLOTS,
+  type Garment,
+  type GarmentReviewInput,
+  type WardrobeSlot,
+} from '@/domain/types';
 import {
   MultiViewCaptureModal,
   resolveCapturePhoto,
@@ -14,6 +20,7 @@ import {
   type ClothingCapturePhoto,
   type ClothingCaptureVideo,
 } from '@/features/capture';
+import { acquireThenCommitReplacement } from '@/features/capture/deferredReplacement';
 import { Avatar3D } from '@/features/avatar/Avatar3D';
 import { AddGarmentModal } from '@/features/wardrobe/AddGarmentModal';
 import { GarmentCard } from '@/features/wardrobe/GarmentCard';
@@ -27,13 +34,16 @@ type Filter = 'all' | WardrobeSlot;
 
 export default function WardrobeScreen() {
   const theme = useTheme();
+  const isFocused = useIsFocused();
   const garments = useAppStore((state) => state.garments);
+  const garmentDrafts = useAppStore((state) => state.garmentDrafts);
   const avatar = useAppStore((state) => state.avatar);
   const worn = useAppStore((state) => state.worn);
   const resolve = useAppStore((state) => state.garmentById);
   const toggleWear = useAppStore((state) => state.toggleWear);
   const patchGarment = useAppStore((state) => state.patchGarment);
   const removeGarment = useAppStore((state) => state.removeGarment);
+  const publishGarmentDraft = useAppStore((state) => state.publishGarmentDraft);
   const {
     pickFromLibrary,
     captureFromCamera,
@@ -50,25 +60,35 @@ export default function WardrobeScreen() {
   const [reopenedGarment, setReopenedGarment] = useState<Garment | null>(null);
   const [acquiringView, setAcquiringView] = useState<ClothingCapturePhoto['view'] | null>(null);
   const [adding, setAdding] = useState(false);
+  const [replacementTargetId, setReplacementTargetId] = useState<string | null>(null);
 
   const visibleGarments = useMemo(
     () => (filter === 'all' ? garments : garments.filter((garment) => garment.slot === filter)),
     [filter, garments],
   );
+  const activeDraft = activeGarmentId
+    ? garmentDrafts.find((draft) => draft.garment.id === activeGarmentId)
+    : undefined;
   const activeJob = activeGarmentId
-    ? jobs[activeGarmentId] ??
+    ? activeDraft?.garment ?? jobs[activeGarmentId] ??
       (reopenedGarment?.id === activeGarmentId ? reopenedGarment : null)
     : null;
+  const recoverableDraft = garmentDrafts[0];
 
   const acquirePhoto = async (
     view: ClothingCapturePhoto['view'],
     getPhoto: () => Promise<string | null>,
+    commitReplacement?: () => void,
   ) => {
     setAcquiringView(view);
     try {
-      const uri = await getPhoto();
-      if (uri) {
-        capture.setPhoto(await resolveCapturePhoto(view, uri));
+      const photo = await acquireThenCommitReplacement(
+        getPhoto,
+        (uri) => resolveCapturePhoto(view, uri),
+        commitReplacement,
+      );
+      if (photo) {
+        capture.setPhoto(photo);
         setCaptureVisible(true);
       }
     } catch {
@@ -78,13 +98,23 @@ export default function WardrobeScreen() {
     }
   };
 
-  const acquireVideo = async (getVideo: () => Promise<ClothingCaptureVideo | null>) => {
+  const acquireVideo = async (
+    getVideo: () => Promise<ClothingCaptureVideo | null>,
+    commitReplacement?: () => void,
+  ) => {
     setAcquiringView('front');
     try {
-      const video = await getVideo();
-      if (video) {
-        capture.setPhoto(await resolveCapturePhoto('front', video.posterUri));
-        capture.setVideo(video);
+      const prepared = await acquireThenCommitReplacement(
+        getVideo,
+        async (video) => ({
+          video,
+          photo: await resolveCapturePhoto('front', video.posterUri),
+        }),
+        commitReplacement,
+      );
+      if (prepared) {
+        capture.setPhoto(prepared.photo);
+        capture.setVideo(prepared.video);
         setCaptureVisible(true);
       }
     } catch {
@@ -97,19 +127,28 @@ export default function WardrobeScreen() {
     }
   };
 
-  const choosePhotoSource = (view: ClothingCapturePhoto['view']) => {
+  const choosePhotoSource = (
+    view: ClothingCapturePhoto['view'],
+    commitReplacement?: () => void,
+  ) => {
     const label = view === 'front' ? 'frontale' : view;
     Alert.alert(`Acquisizione ${label}`, 'Scegli la sorgente', [
       {
         text: 'Fotocamera',
         onPress: () => {
           if (view !== 'front') {
-            void acquirePhoto(view, captureFromCamera);
+            void acquirePhoto(view, captureFromCamera, commitReplacement);
             return;
           }
           Alert.alert('Modalità fotocamera', 'Usa una foto o gira lentamente intorno al capo.', [
-            { text: 'Foto', onPress: () => void acquirePhoto('front', captureFromCamera) },
-            { text: 'Video', onPress: () => void acquireVideo(captureVideoFromCamera) },
+            {
+              text: 'Foto',
+              onPress: () => void acquirePhoto('front', captureFromCamera, commitReplacement),
+            },
+            {
+              text: 'Video',
+              onPress: () => void acquireVideo(captureVideoFromCamera, commitReplacement),
+            },
             { text: 'Indietro', style: 'cancel' },
           ]);
         },
@@ -118,12 +157,18 @@ export default function WardrobeScreen() {
         text: 'Galleria',
         onPress: () => {
           if (view !== 'front') {
-            void acquirePhoto(view, pickFromLibrary);
+            void acquirePhoto(view, pickFromLibrary, commitReplacement);
             return;
           }
           Alert.alert('Importa file', 'Scegli il formato già acquisito.', [
-            { text: 'Foto', onPress: () => void acquirePhoto('front', pickFromLibrary) },
-            { text: 'Video', onPress: () => void acquireVideo(pickVideoFromLibrary) },
+            {
+              text: 'Foto',
+              onPress: () => void acquirePhoto('front', pickFromLibrary, commitReplacement),
+            },
+            {
+              text: 'Video',
+              onPress: () => void acquireVideo(pickVideoFromLibrary, commitReplacement),
+            },
             { text: 'Indietro', style: 'cancel' },
           ]);
         },
@@ -134,6 +179,7 @@ export default function WardrobeScreen() {
 
   const startAdd = () => {
     capture.reset();
+    setReplacementTargetId(null);
     setActiveGarmentId(null);
     setReopenedGarment(null);
     setDetailsVisible(false);
@@ -145,16 +191,28 @@ export default function WardrobeScreen() {
     setCaptureVisible(false);
     setDetailsVisible(false);
     capture.reset();
+    setReplacementTargetId(null);
   };
 
   const startDigitization = async () => {
     if (adding) return;
+    if (!env.useMockBackend && !capture.session.sourceVideo) {
+      Alert.alert(
+        'Video orbitale necessario',
+        'Per ricostruire la mesh reale senza inventare retro e volume, registra o seleziona un video del capo fermo da tutti i lati.',
+      );
+      return;
+    }
     setAdding(true);
     let storedPhoto: string | null = null;
     try {
       const request = capture.toScanRequest();
       storedPhoto = await persistGarmentPhoto(request.photoUri);
-      const pending = await scan({ ...request, photoUri: storedPhoto });
+      const pending = await scan(
+        { ...request, photoUri: storedPhoto },
+        replacementTargetId,
+      );
+      setReplacementTargetId(null);
       setActiveGarmentId(pending.id);
       setCaptureVisible(false);
       setDetailsVisible(true);
@@ -166,32 +224,72 @@ export default function WardrobeScreen() {
     }
   };
 
-  const saveRevealedGarment = (input: {
-    name: string;
-    slot: WardrobeSlot;
-    tags: string[];
-  }) => {
-    if (!activeGarmentId) return;
-    patchGarment(activeGarmentId, input);
-    dismissJob(activeGarmentId);
+  const saveRevealedGarment = (input: GarmentReviewInput) => {
+    if (!activeGarmentId || !activeJob || activeJob.status !== 'ready') return;
+    if (activeDraft) {
+      const replacedGarment = activeDraft.replacementTargetId
+        ? garments.find((item) => item.id === activeDraft.replacementTargetId)
+        : undefined;
+      const published = publishGarmentDraft(activeGarmentId, input);
+      if (!published) return;
+      dismissJob(activeGarmentId);
+      if (replacedGarment) removePersistedPhoto(replacedGarment.photoUri);
+    } else {
+      patchGarment(activeGarmentId, input);
+    }
     setActiveGarmentId(null);
     setReopenedGarment(null);
     setDetailsVisible(false);
     capture.reset();
   };
 
-  const retakeAcquisition = () => {
-    if (activeGarmentId) {
-      const garment = garments.find((item) => item.id === activeGarmentId);
-      if (garment) removePersistedPhoto(garment.photoUri);
-      removeGarment(activeGarmentId);
-      dismissJob(activeGarmentId);
-    }
+  const minimizeReview = () => {
     setActiveGarmentId(null);
     setReopenedGarment(null);
     setDetailsVisible(false);
     capture.reset();
-    setTimeout(() => choosePhotoSource('front'), 250);
+  };
+
+  const discardReviewDraft = () => {
+    if (!activeDraft) return;
+    Alert.alert(
+      'Scartare definitivamente la bozza?',
+      'Il digital twin e la sua foto verranno eliminati. Il capo originale, se presente, resterà invariato.',
+      [
+        { text: 'Annulla', style: 'cancel' },
+        {
+          text: 'Scarta bozza',
+          style: 'destructive',
+          onPress: () => {
+            removePersistedPhoto(activeDraft.garment.photoUri);
+            dismissJob(activeDraft.garment.id);
+            setActiveGarmentId(null);
+            setReopenedGarment(null);
+            setDetailsVisible(false);
+            capture.reset();
+          },
+        },
+      ],
+    );
+  };
+
+  const retakeAcquisition = () => {
+    const draftId = activeDraft?.garment.id ?? null;
+    const draftPhotoUri = activeDraft?.garment.photoUri ?? null;
+    const targetId =
+      activeDraft?.replacementTargetId ??
+      (reopenedGarment && garments.some((item) => item.id === reopenedGarment.id)
+        ? reopenedGarment.id
+        : null);
+    choosePhotoSource('front', () => {
+      if (draftPhotoUri) removePersistedPhoto(draftPhotoUri);
+      if (draftId) dismissJob(draftId);
+      setReplacementTargetId(targetId);
+      setActiveGarmentId(null);
+      setReopenedGarment(null);
+      setDetailsVisible(false);
+      capture.reset();
+    });
   };
 
   const requestGarmentRetake = (garment: Garment) => {
@@ -203,13 +301,13 @@ export default function WardrobeScreen() {
         {
           text: 'Rifai acquisizione',
           onPress: () => {
-            removePersistedPhoto(garment.photoUri);
-            removeGarment(garment.id);
-            dismissJob(garment.id);
-            setActiveGarmentId(null);
-            setReopenedGarment(null);
-            capture.reset();
-            setTimeout(() => choosePhotoSource('front'), 250);
+            choosePhotoSource('front', () => {
+              setReplacementTargetId(garment.id);
+              setActiveGarmentId(null);
+              setReopenedGarment(null);
+              setDetailsVisible(false);
+              capture.reset();
+            });
           },
         },
       ],
@@ -219,6 +317,14 @@ export default function WardrobeScreen() {
   const inspectGarment = (garment: Garment) => {
     setReopenedGarment(garment);
     setActiveGarmentId(garment.id);
+    setCaptureVisible(false);
+    setDetailsVisible(true);
+  };
+
+  const resumeDraft = () => {
+    if (!recoverableDraft) return;
+    setReopenedGarment(null);
+    setActiveGarmentId(recoverableDraft.garment.id);
     setCaptureVisible(false);
     setDetailsVisible(true);
   };
@@ -246,52 +352,138 @@ export default function WardrobeScreen() {
   return (
     <Screen
       title="Armadio"
-      subtitle={`${garments.length} ${garments.length === 1 ? 'capo digitalizzato' : 'capi digitalizzati'}`}
+      subtitle="La libreria digitale dei tuoi capi, pronta per lo Studio."
     >
       <ScrollView contentContainerStyle={styles.content} showsVerticalScrollIndicator={false}>
-        <View style={[styles.showcase, { borderRadius: theme.radius.lg }]}>
+        <View
+          style={[
+            styles.showcase,
+            {
+              backgroundColor: theme.colors.surface,
+              borderColor: theme.colors.line,
+              borderRadius: theme.radius.lg,
+              shadowColor: theme.colors.shadow,
+            },
+          ]}
+        >
           <Avatar3D
             avatar={avatar}
             worn={worn}
             resolve={resolve}
             wardrobeGarments={garments}
             sceneMode="wardrobe"
+            active={isFocused && !captureVisible && !detailsVisible}
             interactive={false}
           />
+          <View pointerEvents="none" style={styles.showcaseTop}>
+            <View style={styles.darkBadge}>
+              <View style={styles.liveDot} />
+              <Text style={styles.darkBadgeText}>3D INVENTORY</Text>
+            </View>
+            <View style={styles.darkBadge}>
+              <Ionicons name="layers-outline" size={13} color="#FFFFFF" />
+              <Text style={styles.darkBadgeText}>{garments.length} ASSET</Text>
+            </View>
+          </View>
+          <View pointerEvents="none" style={styles.showcaseBottom}>
+            <Text style={styles.showcaseLabel}>VISTA ARMADIO</Text>
+            <Text style={styles.showcaseHint}>I capi pronti fluttuano nello spazio 3D</Text>
+          </View>
         </View>
 
         <Pressable
           onPress={startAdd}
           accessibilityRole="button"
+          accessibilityLabel="Digitalizza un nuovo capo"
+          accessibilityHint="Apre fotocamera o galleria per acquisire una foto o un video"
           style={({ pressed }) => [
             styles.scanCard,
             {
-              backgroundColor: theme.colors.accent,
-              borderRadius: theme.radius.lg,
+              backgroundColor: theme.colors.surfaceRaised,
+              borderColor: theme.colors.line,
+              borderRadius: theme.radius.md,
               opacity: pressed ? 0.9 : 1,
               shadowColor: theme.colors.shadow,
+              transform: [{ scale: pressed ? 0.992 : 1 }],
             },
           ]}
         >
-          <View style={[styles.scanIcon, { backgroundColor: 'rgba(255,255,255,0.14)' }]}>
-            <Ionicons name="scan-outline" size={24} color={theme.colors.accentInk} />
+          <View style={[styles.scanIcon, { backgroundColor: theme.colors.accent }]}>
+            <Ionicons name="scan-outline" size={21} color={theme.colors.accentInk} />
           </View>
           <View style={styles.scanCopy}>
-            <Text style={[styles.scanTitle, { color: theme.colors.accentInk }]}>Digitalizza un capo</Text>
-            <Text style={[styles.scanSubtitle, { color: theme.colors.accentInk }]}>
+            <View style={styles.scanTitleLine}>
+              <Text style={[styles.scanEyebrow, { color: theme.colors.accent }]}>NUOVO ASSET</Text>
+              {env.useMockBackend ? (
+                <Text style={[styles.demoPill, { color: theme.colors.warning }]}>TEST</Text>
+              ) : null}
+            </View>
+            <Text style={[styles.scanTitle, { color: theme.colors.text }]}>Digitalizza un capo</Text>
+            <Text numberOfLines={2} style={[styles.scanSubtitle, { color: theme.colors.textMuted }]}>
               {env.useMockBackend
-                ? 'Acquisizione reale · ricostruzione GPU non collegata in questa demo'
+                ? 'Pipeline di test · nessun asset 3D pubblicabile'
                 : 'Foto o video, classificazione automatica e modello 3D'}
             </Text>
           </View>
-          <Ionicons name="arrow-forward" size={20} color={theme.colors.accentInk} />
+          <View style={[styles.scanArrow, { backgroundColor: theme.colors.surfaceAlt }]}>
+            <Ionicons name="arrow-forward" size={18} color={theme.colors.text} />
+          </View>
         </Pressable>
 
+        {recoverableDraft ? (
+          <Pressable
+            accessibilityRole="button"
+            accessibilityLabel="Riprendi la bozza di digitalizzazione"
+            onPress={resumeDraft}
+            style={({ pressed }) => [
+              styles.draftBar,
+              {
+                backgroundColor: theme.colors.accentSoft,
+                borderColor: theme.colors.accent,
+                opacity: pressed ? 0.72 : 1,
+              },
+            ]}
+          >
+            <View style={[styles.draftIcon, { backgroundColor: theme.colors.surface }]}>
+              <Ionicons
+                name={
+                  recoverableDraft.garment.status === 'ready'
+                    ? 'checkmark-circle-outline'
+                    : recoverableDraft.garment.status === 'failed'
+                      ? 'alert-circle-outline'
+                      : 'sync-outline'
+                }
+                size={18}
+                color={theme.colors.accent}
+              />
+            </View>
+            <View style={styles.draftCopy}>
+              <Text style={[styles.draftEyebrow, { color: theme.colors.accent }]}>BOZZA SALVATA</Text>
+              <Text style={[styles.draftTitle, { color: theme.colors.text }]}>
+                {recoverableDraft.garment.status === 'ready'
+                  ? 'Digital twin pronto per la review'
+                  : recoverableDraft.garment.status === 'failed'
+                    ? 'Digitalizzazione da verificare'
+                    : `Elaborazione ${Math.round(recoverableDraft.garment.job.progress * 100)}%`}
+              </Text>
+            </View>
+            {garmentDrafts.length > 1 ? (
+              <Text style={[styles.draftCount, { color: theme.colors.textMuted }]}>+{garmentDrafts.length - 1}</Text>
+            ) : null}
+            <Ionicons name="arrow-forward" size={17} color={theme.colors.accent} />
+          </Pressable>
+        ) : null}
+
         <View style={styles.sectionHeader}>
-          <Text style={[styles.sectionTitle, { color: theme.colors.text }]}>La tua collezione</Text>
-          <Text style={[styles.sectionCount, { color: theme.colors.textSubtle }]}>
-            {visibleGarments.length} elementi
-          </Text>
+          <View>
+            <Text style={[styles.sectionEyebrow, { color: theme.colors.accent }]}>DIGITAL LIBRARY</Text>
+            <Text style={[styles.sectionTitle, { color: theme.colors.text }]}>Collezione</Text>
+          </View>
+          <View style={[styles.sectionCountPill, { backgroundColor: theme.colors.surfaceAlt }]}>
+            <Text style={[styles.sectionCount, { color: theme.colors.textMuted }]}>
+              {visibleGarments.length} / {garments.length}
+            </Text>
+          </View>
         </View>
 
         <ScrollView
@@ -326,11 +518,14 @@ export default function WardrobeScreen() {
           </View>
         ) : (
           <View style={[styles.empty, { backgroundColor: theme.colors.surface }]}>
-            <Ionicons name="shirt-outline" size={28} color={theme.colors.textSubtle} />
-            <Text style={[styles.emptyTitle, { color: theme.colors.text }]}>Nessun capo qui</Text>
-            <Text style={[styles.emptyText, { color: theme.colors.textMuted }]}>
-              Digitalizza il primo elemento di questa categoria.
-            </Text>
+            <View style={[styles.emptyIcon, { backgroundColor: theme.colors.accentSoft }]}>
+              <Ionicons name="shirt-outline" size={22} color={theme.colors.accent} />
+            </View>
+            <View style={styles.emptyCopy}>
+              <Text style={[styles.emptyTitle, { color: theme.colors.text }]}>Nessun capo in questa vista</Text>
+              <Text style={[styles.emptyText, { color: theme.colors.textMuted }]}>Cambia filtro o crea un nuovo asset.</Text>
+            </View>
+            <Ionicons name="arrow-up-outline" size={18} color={theme.colors.textSubtle} />
           </View>
         )}
       </ScrollView>
@@ -358,7 +553,8 @@ export default function WardrobeScreen() {
         }
         garment={activeJob}
         isMock={env.useMockBackend}
-        onCancel={() => setDetailsVisible(false)}
+        onCancel={minimizeReview}
+        onDiscard={activeDraft ? discardReviewDraft : undefined}
         onRetake={retakeAcquisition}
         submitting={adding}
         onConfirm={saveRevealedGarment}
@@ -368,42 +564,115 @@ export default function WardrobeScreen() {
 }
 
 const styles = StyleSheet.create({
-  content: { paddingHorizontal: 20, paddingTop: 4, paddingBottom: 36 },
-  showcase: { height: 260, overflow: 'hidden', marginBottom: 14 },
-  scanCard: {
-    minHeight: 108,
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 14,
-    padding: 18,
-    shadowOpacity: 0.16,
+  content: { paddingHorizontal: 16, paddingTop: 2, paddingBottom: 36 },
+  showcase: {
+    height: 190,
+    overflow: 'hidden',
+    marginBottom: 10,
+    borderWidth: StyleSheet.hairlineWidth,
+    shadowOpacity: 0.08,
     shadowRadius: 16,
     shadowOffset: { width: 0, height: 8 },
-    elevation: 4,
+    elevation: 3,
+  },
+  showcaseTop: {
+    position: 'absolute',
+    top: 11,
+    left: 11,
+    right: 11,
+    flexDirection: 'row',
+    justifyContent: 'space-between',
+  },
+  darkBadge: {
+    minHeight: 30,
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 6,
+    paddingHorizontal: 9,
+    borderRadius: 999,
+    backgroundColor: 'rgba(15,18,16,0.72)',
+  },
+  liveDot: { width: 6, height: 6, borderRadius: 3, backgroundColor: '#6DD99A' },
+  darkBadgeText: { color: '#FFFFFF', fontSize: 7, fontWeight: '900', letterSpacing: 1 },
+  showcaseBottom: {
+    position: 'absolute',
+    left: 12,
+    right: 12,
+    bottom: 11,
+    paddingHorizontal: 11,
+    paddingVertical: 8,
+    borderRadius: 11,
+    backgroundColor: 'rgba(15,18,16,0.68)',
+  },
+  showcaseLabel: { color: '#FFFFFF', fontSize: 8, fontWeight: '900', letterSpacing: 1.1 },
+  showcaseHint: { color: 'rgba(255,255,255,0.72)', fontSize: 9, fontWeight: '600', marginTop: 2 },
+  scanCard: {
+    minHeight: 82,
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 12,
+    paddingHorizontal: 12,
+    paddingVertical: 10,
+    borderWidth: StyleSheet.hairlineWidth,
+    shadowOpacity: 0.06,
+    shadowRadius: 10,
+    shadowOffset: { width: 0, height: 4 },
+    elevation: 2,
   },
   scanIcon: {
-    width: 50,
-    height: 50,
-    borderRadius: 17,
+    width: 46,
+    height: 46,
+    borderRadius: 14,
     alignItems: 'center',
     justifyContent: 'center',
   },
   scanCopy: { flex: 1 },
-  scanTitle: { fontSize: 16, fontWeight: '700', letterSpacing: -0.25 },
-  scanSubtitle: { fontSize: 11, lineHeight: 16, opacity: 0.72, marginTop: 3 },
+  scanTitleLine: { flexDirection: 'row', alignItems: 'center', gap: 7, marginBottom: 2 },
+  scanEyebrow: { fontSize: 7, fontWeight: '900', letterSpacing: 1.1 },
+  demoPill: { fontSize: 7, fontWeight: '900', letterSpacing: 0.8 },
+  scanTitle: { fontSize: 15, fontWeight: '800', letterSpacing: -0.25 },
+  scanSubtitle: { fontSize: 9, lineHeight: 13, marginTop: 2 },
+  scanArrow: { width: 44, height: 44, borderRadius: 14, alignItems: 'center', justifyContent: 'center' },
+  draftBar: {
+    minHeight: 64,
+    marginTop: 10,
+    borderWidth: StyleSheet.hairlineWidth,
+    borderRadius: 16,
+    paddingHorizontal: 10,
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 10,
+  },
+  draftIcon: { width: 40, height: 40, borderRadius: 12, alignItems: 'center', justifyContent: 'center' },
+  draftCopy: { flex: 1 },
+  draftEyebrow: { fontSize: 7, fontWeight: '900', letterSpacing: 1 },
+  draftTitle: { fontSize: 11, lineHeight: 15, fontWeight: '800', marginTop: 2 },
+  draftCount: { fontSize: 9, fontWeight: '800' },
   sectionHeader: {
     flexDirection: 'row',
-    alignItems: 'baseline',
+    alignItems: 'flex-end',
     justifyContent: 'space-between',
-    marginTop: 28,
-    marginBottom: 13,
+    marginTop: 24,
+    marginBottom: 10,
   },
-  sectionTitle: { fontSize: 20, fontWeight: '700', letterSpacing: -0.45 },
-  sectionCount: { fontSize: 11, fontWeight: '600' },
-  filters: { gap: 8, paddingBottom: 16 },
-  grid: { flexDirection: 'row', flexWrap: 'wrap', gap: 12 },
-  gridItem: { width: '48.2%' },
-  empty: { alignItems: 'center', borderRadius: 22, padding: 34, marginTop: 2 },
-  emptyTitle: { fontSize: 15, fontWeight: '700', marginTop: 12 },
-  emptyText: { fontSize: 12, lineHeight: 18, textAlign: 'center', marginTop: 4 },
+  sectionEyebrow: { fontSize: 8, fontWeight: '900', letterSpacing: 1.35, marginBottom: 3 },
+  sectionTitle: { fontSize: 21, fontWeight: '800', letterSpacing: -0.55 },
+  sectionCountPill: { minHeight: 30, justifyContent: 'center', paddingHorizontal: 10, borderRadius: 999 },
+  sectionCount: { fontSize: 9, fontWeight: '800', letterSpacing: 0.4 },
+  filters: { gap: 7, paddingBottom: 13, paddingRight: 16 },
+  grid: { flexDirection: 'row', flexWrap: 'wrap', columnGap: 10, rowGap: 12 },
+  gridItem: { width: '48%' },
+  empty: {
+    minHeight: 86,
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 12,
+    borderRadius: 18,
+    padding: 13,
+    marginTop: 2,
+  },
+  emptyIcon: { width: 44, height: 44, borderRadius: 14, alignItems: 'center', justifyContent: 'center' },
+  emptyCopy: { flex: 1 },
+  emptyTitle: { fontSize: 13, fontWeight: '800' },
+  emptyText: { fontSize: 10, lineHeight: 15, marginTop: 2 },
 });

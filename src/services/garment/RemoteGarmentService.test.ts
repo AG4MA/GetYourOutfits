@@ -79,17 +79,27 @@ describe('RemoteGarmentService', () => {
       .mockResolvedValue(response({ garment: processingGarment }, 202));
 
     const result = await new RemoteGarmentService().scan({
+      clientRequestId: 'capture_fixed:2026-07-27T10:00:00.000Z',
       photoUri: 'file:///cache/giacca.jpg',
       name: 'Giacca',
       slot: 'jacket',
     });
 
-    expect(result).toEqual(processingGarment);
+    expect(result).toEqual({
+      ...processingGarment,
+      assetPreview: null,
+      reconstructionArtifact: null,
+    });
     const [, init] = fetchMock.mock.calls[0]!;
     expect(init?.method).toBe('POST');
     expect(init?.body).toBeInstanceOf(FormData);
     expect(init?.headers).toEqual(
-      expect.objectContaining({ 'Idempotency-Key': expect.stringMatching(/^scan_/) }),
+      expect.objectContaining({
+        'Idempotency-Key': 'capture_fixed:2026-07-27T10:00:00.000Z',
+      }),
+    );
+    expect((init?.body as FormData).get('clientRequestId')).toBe(
+      'capture_fixed:2026-07-27T10:00:00.000Z',
     );
   });
 
@@ -133,6 +143,62 @@ describe('RemoteGarmentService', () => {
       status: 'ready',
       modelUri: 'https://cdn.example/g-lod1.glb',
       asset: expect.objectContaining({ defaultLod: 1 }),
+    });
+  });
+
+  it('accetta e normalizza un GLB reale di ricostruzione durante processing', async () => {
+    const reconstructionArtifact = {
+      kind: 'reconstruction-review',
+      uri: 'https://cdn.example/kiri/reconstruction.glb?token=signed',
+      mimeType: 'model/gltf-binary',
+      byteLength: 18_400_000,
+      sha256: 'b'.repeat(64),
+      textureUris: [
+        'https://cdn.example/kiri/base-color.png',
+        'https://cdn.example/kiri/normal.png',
+      ],
+      nativeSafe: true,
+      wearable: false,
+    } as const;
+    jest.spyOn(global, 'fetch').mockResolvedValue(
+      response({
+        garment: {
+          ...processingGarment,
+          job: { ...job, stage: 'validating', progress: 0.72 },
+          reconstructionArtifact,
+        },
+      }),
+    );
+
+    await expect(new RemoteGarmentService().poll('g_remote')).resolves.toMatchObject({
+      status: 'processing',
+      modelUri: null,
+      asset: null,
+      reconstructionArtifact,
+    });
+  });
+
+  it('rifiuta un artifact di review indossabile o non native-safe', async () => {
+    jest.spyOn(global, 'fetch').mockResolvedValue(
+      response({
+        garment: {
+          ...processingGarment,
+          reconstructionArtifact: {
+            kind: 'reconstruction-review',
+            uri: 'https://cdn.example/kiri/reconstruction.glb',
+            mimeType: 'model/gltf-binary',
+            byteLength: 1024,
+            sha256: 'b'.repeat(64),
+            textureUris: [],
+            nativeSafe: false,
+            wearable: true,
+          },
+        },
+      }),
+    );
+
+    await expect(new RemoteGarmentService().poll('g_remote')).rejects.toMatchObject({
+      code: 'contract',
     });
   });
 

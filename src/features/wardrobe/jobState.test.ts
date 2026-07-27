@@ -11,6 +11,7 @@ const processing = {
   status: 'processing',
   photoUri: 'file:///poster.jpg',
   modelUri: null,
+  assetPreview: null,
   colors: [],
   createdAt: '2026-07-27T10:00:00.000Z',
   job: {
@@ -24,6 +25,7 @@ const processing = {
     error: null,
   },
   asset: null,
+  reconstructionArtifact: null,
 } satisfies DigitalGarment;
 
 describe('failedGarmentSnapshot', () => {
@@ -32,6 +34,7 @@ describe('failedGarmentSnapshot', () => {
       status: 'failed',
       modelUri: null,
       asset: null,
+      reconstructionArtifact: null,
       job: {
         stage: 'failed',
         retryAfterMs: null,

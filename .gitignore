@@ -3,7 +3,7 @@ node_modules/
 
 # Expo
 .expo/
-.expo-smoke/
+.expo-smoke*/
 .expo-export-check/
 dist/
 web-build/
@@ -36,6 +36,9 @@ yarn-error.*
 .env.*.local
 token_github.txt
 *.secret
+
+# Local reconstruction backend data
+backend-data/
 
 # IDE
 .idea/

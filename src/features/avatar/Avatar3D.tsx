@@ -3,10 +3,14 @@ import { Canvas, useFrame, useLoader } from '@react-three/fiber/native';
 import { Component, Suspense, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   ActivityIndicator,
+  AppState,
   PanResponder,
+  Platform,
+  Pressable,
   StyleSheet,
   Text,
   View,
+  type AccessibilityActionEvent,
   type GestureResponderEvent,
   type StyleProp,
   type ViewStyle,
@@ -17,15 +21,34 @@ import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
 import { clone as cloneSkeleton } from 'three/examples/jsm/utils/SkeletonUtils.js';
 
 import type { Avatar, Garment, WardrobeSlot, WornGarments } from '@/domain/types';
+import {
+  hasRealGarmentPresentation,
+  isRealGarmentModelUri,
+} from '@/services/garment/assetReadiness';
+
+import {
+  Avatar3DRuntimeError,
+  classifyAvatar3DError,
+  createAvatarSceneKey,
+  createAvatarTextureFailureRegistry,
+  createAvatarTextureModuleResolver,
+  patchExpoGlPixelStore,
+  resolveAvatarAssetUri,
+  type Avatar3DDiagnostic,
+  type AvatarAssetSource,
+  type AvatarRuntimeStage,
+  type ExpoGlPixelStoreContext,
+} from './avatarRuntime';
 
 import defaultAvatarModule from '../../../assets/models/ready-player-me-default.glb';
 
 export type AvatarEnvironment = 'atelier' | 'loft' | 'night';
 export type AvatarSceneMode = 'studio' | 'wardrobe' | 'editor';
 export type ModelFit = 'slot' | 'authored';
+export type { AvatarAssetSource } from './avatarRuntime';
 
 export interface Avatar3DAsset {
-  uri: string;
+  uri: AvatarAssetSource;
   fit?: ModelFit;
   position?: [number, number, number];
   rotation?: [number, number, number];
@@ -44,6 +67,8 @@ export interface Avatar3DProps {
   wardrobeGarments?: Garment[];
   sceneMode?: AvatarSceneMode;
   environment?: AvatarEnvironment;
+  /** Disattiva il renderer GL senza smontare il layout o lo stato della schermata. */
+  active?: boolean;
   interactive?: boolean;
   style?: StyleProp<ViewStyle>;
   onReady?: () => void;
@@ -51,11 +76,90 @@ export interface Avatar3DProps {
 }
 
 export const DEFAULT_READY_PLAYER_ME_AVATAR: Avatar3DAsset = {
-  // `useLoader` native accetta i module id Expo, anche se i tipi Three
-  // dichiarano soltanto stringhe. Su web Metro lo risolve nell'URL dell'asset.
-  uri: defaultAvatarModule as unknown as string,
+  uri: defaultAvatarModule,
   fit: 'slot',
 };
+
+const ACCESSIBLE_ROTATION_STEP = Math.PI / 8;
+const AVATAR_ACCESSIBILITY_ACTIONS = [
+  { name: 'increment', label: 'Ruota avatar verso destra' },
+  { name: 'decrement', label: 'Ruota avatar verso sinistra' },
+] as const;
+
+function yawToDegrees(yaw: number) {
+  return Math.round(THREE.MathUtils.euclideanModulo(THREE.MathUtils.radToDeg(yaw), 360));
+}
+
+const READY_PLAYER_ME_TEXTURE_MODULES: Readonly<Record<string, AvatarAssetSource>> = {
+  'rpm-00.png': require('../../../assets/models/ready-player-me-textures/rpm-00.png'),
+  'rpm-01.jpg': require('../../../assets/models/ready-player-me-textures/rpm-01.jpg'),
+  'rpm-02.jpg': require('../../../assets/models/ready-player-me-textures/rpm-02.jpg'),
+  'rpm-03.jpg': require('../../../assets/models/ready-player-me-textures/rpm-03.jpg'),
+  'rpm-04.jpg': require('../../../assets/models/ready-player-me-textures/rpm-04.jpg'),
+  'rpm-05.png': require('../../../assets/models/ready-player-me-textures/rpm-05.png'),
+  'rpm-06.png': require('../../../assets/models/ready-player-me-textures/rpm-06.png'),
+  'rpm-07.jpg': require('../../../assets/models/ready-player-me-textures/rpm-07.jpg'),
+  'rpm-08.jpg': require('../../../assets/models/ready-player-me-textures/rpm-08.jpg'),
+  'rpm-09.jpg': require('../../../assets/models/ready-player-me-textures/rpm-09.jpg'),
+  'rpm-10.jpg': require('../../../assets/models/ready-player-me-textures/rpm-10.jpg'),
+  'rpm-11.jpg': require('../../../assets/models/ready-player-me-textures/rpm-11.jpg'),
+  'rpm-12.jpg': require('../../../assets/models/ready-player-me-textures/rpm-12.jpg'),
+  'rpm-13.jpg': require('../../../assets/models/ready-player-me-textures/rpm-13.jpg'),
+  'rpm-14.jpg': require('../../../assets/models/ready-player-me-textures/rpm-14.jpg'),
+  'rpm-15.jpg': require('../../../assets/models/ready-player-me-textures/rpm-15.jpg'),
+  'rpm-16.jpg': require('../../../assets/models/ready-player-me-textures/rpm-16.jpg'),
+};
+
+const resolveReadyPlayerMeTexture = createAvatarTextureModuleResolver(
+  READY_PLAYER_ME_TEXTURE_MODULES,
+);
+const READY_PLAYER_ME_TEXTURE_URI =
+  /(?:^|[/\\])ready-player-me-textures[/\\]rpm-\d{2}\.(?:jpg|png)(?:[?#].*)?$/i;
+const readyPlayerMeTextureFailures = createAvatarTextureFailureRegistry();
+
+class BundledAvatarTextureLoader extends THREE.Loader<THREE.Texture> {
+  override load(
+    url: string,
+    onLoad: (texture: THREE.Texture) => void,
+    onProgress?: (event: ProgressEvent) => void,
+    onError?: (error: unknown) => void,
+  ) {
+    const moduleSource = resolveReadyPlayerMeTexture(url);
+    if (moduleSource === undefined) {
+      const error = new Error(`Bundled avatar texture is missing: ${url}`);
+      readyPlayerMeTextureFailures.recordFailure(url, error);
+      onError?.(error);
+      return;
+    }
+
+    void resolveAvatarAssetUri(moduleSource)
+      .then((resolvedSource) => {
+        new THREE.TextureLoader(this.manager).load(
+          resolvedSource as string,
+          (texture) => {
+            readyPlayerMeTextureFailures.recordSuccess(url);
+            onLoad(texture);
+          },
+          onProgress,
+          (error) => {
+            readyPlayerMeTextureFailures.recordFailure(url, error);
+            onError?.(error);
+          },
+        );
+      })
+      .catch((error: unknown) => {
+        readyPlayerMeTextureFailures.recordFailure(url, error);
+        onError?.(error);
+      });
+  }
+}
+
+function configureReadyPlayerMeLoader(loader: GLTFLoader) {
+  loader.manager.addHandler(
+    READY_PLAYER_ME_TEXTURE_URI,
+    new BundledAvatarTextureLoader(loader.manager),
+  );
+}
 
 type SlotEquipment = Partial<Record<WardrobeSlot, Garment>>;
 type RotationState = {
@@ -76,6 +180,8 @@ type GestureSnapshot = {
 const TWO_PI = Math.PI * 2;
 const ROTATION_SENSITIVITY = 0.009;
 const MAX_YAW_VELOCITY = 2.45;
+const INITIALIZATION_TIMEOUT_MS = 25_000;
+const FRAME_STALL_TIMEOUT_MS = 7_000;
 
 const CAMERA: Record<
   AvatarSceneMode,
@@ -84,14 +190,6 @@ const CAMERA: Record<
   studio: { distance: 10.8, minDistance: 8.4, maxDistance: 12.3, fov: 39, targetY: 0.08 },
   wardrobe: { distance: 10.5, minDistance: 8.6, maxDistance: 12.2, fov: 39, targetY: 0.02 },
   editor: { distance: 8.55, minDistance: 7.35, maxDistance: 10.8, fov: 36, targetY: 0.08 },
-};
-
-const SLOT_COLORS: Record<WardrobeSlot, string> = {
-  hat: '#22252b',
-  jacket: '#2b3340',
-  top: '#e7e2da',
-  bottom: '#202936',
-  shoes: '#17191d',
 };
 
 const ENVIRONMENT: Record<
@@ -159,11 +257,6 @@ export function buildAvatarEquipment(
   return equipment;
 }
 
-function garmentColor(garment: Garment | undefined, fallback: string) {
-  const candidate = garment?.colors[0];
-  return candidate && /^#[\da-f]{6}$/i.test(candidate) ? candidate : fallback;
-}
-
 function castAndReceive(object: THREE.Object3D) {
   object.traverse((child) => {
     if (child instanceof THREE.Mesh) {
@@ -184,7 +277,7 @@ function castAndReceive(object: THREE.Object3D) {
 }
 
 function LoadedGarment({ asset, slot }: { asset: Avatar3DAsset; slot: WardrobeSlot }) {
-  const gltf = useLoader(GLTFLoader, asset.uri) as GLTF;
+  const gltf = useLoader(GLTFLoader, asset.uri as string) as GLTF;
   const prepared = useMemo(() => {
     const copy = cloneSkeleton(gltf.scene);
     const ownedMaterials: THREE.Material[] = [];
@@ -239,13 +332,28 @@ function LoadedBaseAvatar({
   hiddenSlots,
   avatar,
   onReady,
+  onError,
 }: {
   asset: Avatar3DAsset;
   hiddenSlots: WardrobeSlot[];
   avatar: Avatar;
-  onReady?: (assetUri: string) => void;
+  onReady?: (assetUri: AvatarAssetSource) => void;
+  onError?: (error: Error) => void;
 }) {
-  const gltf = useLoader(GLTFLoader, asset.uri) as GLTF;
+  const gltf = useLoader(
+    GLTFLoader,
+    asset.uri as string,
+    configureReadyPlayerMeLoader,
+  ) as GLTF;
+  const bundledTextureUris = gltf.parser.json.images as
+    | { uri?: unknown }[]
+    | undefined;
+  const expectsBundledTextures = bundledTextureUris?.some(
+    (image) => typeof image.uri === 'string' && READY_PLAYER_ME_TEXTURE_URI.test(image.uri),
+  );
+  const textureFailure = expectsBundledTextures
+    ? readyPlayerMeTextureFailures.first()
+    : null;
   const prepared = useMemo(() => {
     const copy = cloneSkeleton(gltf.scene);
     const ownedMaterials: THREE.Material[] = [];
@@ -346,8 +454,16 @@ function LoadedBaseAvatar({
   }, [avatar.eyeColor, avatar.hairColor, avatar.skinTone, prepared.tintTargets]);
 
   useEffect(() => {
+    if (textureFailure) {
+      onError?.(
+        new Error(
+          `Bundled avatar texture failed (${textureFailure.uri}): ${textureFailure.detail}`,
+        ),
+      );
+      return;
+    }
     onReady?.(asset.uri);
-  }, [asset.uri, onReady, prepared.model]);
+  }, [asset.uri, onError, onReady, prepared.model, textureFailure]);
 
   useEffect(
     () => () => {
@@ -356,7 +472,7 @@ function LoadedBaseAvatar({
     [prepared.ownedMaterials],
   );
 
-  return (
+  return textureFailure ? null : (
     <primitive
       object={prepared.model}
       position={asset.position}
@@ -387,125 +503,20 @@ class ModelBoundary extends Component<
   }
 }
 
-function Capsule({
-  position,
-  rotation,
-  radius,
-  length,
-  color,
-  roughness = 0.67,
-}: {
-  position: [number, number, number];
-  rotation?: [number, number, number];
-  radius: number;
-  length: number;
-  color: string;
-  roughness?: number;
-}) {
-  return (
-    <mesh castShadow receiveShadow position={position} rotation={rotation}>
-      <capsuleGeometry args={[radius, length, 8, 20]} />
-      <meshStandardMaterial color={color} roughness={roughness} metalness={0.01} />
-    </mesh>
-  );
-}
-
-function ProceduralGarment({
-  slot,
-  garment,
-  opacity = 1,
-}: {
-  slot: WardrobeSlot;
-  garment: Garment;
-  opacity?: number;
-}) {
-  const color = garmentColor(garment, SLOT_COLORS[slot]);
-  const common = { color, roughness: 0.74, transparent: opacity < 1, opacity };
-
-  if (slot === 'top') {
-    return (
-      <group>
-        <mesh castShadow position={[0, 0.92, 0]} scale={[1, 1.05, 0.72]}>
-          <capsuleGeometry args={[0.54, 0.72, 8, 28]} />
-          <meshStandardMaterial {...common} />
-        </mesh>
-        <Capsule position={[-0.63, 0.92, 0]} rotation={[0, 0, -0.16]} radius={0.19} length={0.48} color={color} />
-        <Capsule position={[0.63, 0.92, 0]} rotation={[0, 0, 0.16]} radius={0.19} length={0.48} color={color} />
-      </group>
-    );
-  }
-
-  if (slot === 'jacket') {
-    return (
-      <group>
-        <mesh castShadow position={[0, 0.82, -0.01]} scale={[1.13, 1.14, 0.82]}>
-          <capsuleGeometry args={[0.57, 0.82, 8, 28]} />
-          <meshStandardMaterial {...common} />
-        </mesh>
-        <Capsule position={[-0.69, 0.55, 0]} rotation={[0, 0, -0.08]} radius={0.22} length={1.14} color={color} />
-        <Capsule position={[0.69, 0.55, 0]} rotation={[0, 0, 0.08]} radius={0.22} length={1.14} color={color} />
-        <mesh position={[0, 0.95, 0.48]} rotation={[0, 0, Math.PI / 4]}>
-          <boxGeometry args={[0.08, 0.9, 0.035]} />
-          <meshStandardMaterial color="#d7d2c8" roughness={0.65} />
-        </mesh>
-      </group>
-    );
-  }
-
-  if (slot === 'bottom') {
-    return (
-      <group>
-        <mesh castShadow position={[0, 0.03, 0]} scale={[1.08, 0.8, 0.82]}>
-          <sphereGeometry args={[0.58, 28, 16]} />
-          <meshStandardMaterial {...common} />
-        </mesh>
-        <Capsule position={[-0.28, -0.72, 0]} radius={0.27} length={1.28} color={color} />
-        <Capsule position={[0.28, -0.72, 0]} radius={0.27} length={1.28} color={color} />
-      </group>
-    );
-  }
-
-  if (slot === 'shoes') {
-    return (
-      <group>
-        {([-0.29, 0.29] as const).map((x) => (
-          <mesh key={x} castShadow position={[x, -2.09, 0.18]} scale={[0.28, 0.19, 0.52]}>
-            <sphereGeometry args={[1, 24, 12]} />
-            <meshStandardMaterial {...common} />
-          </mesh>
-        ))}
-      </group>
-    );
-  }
-
-  return (
-    <group>
-      <mesh castShadow position={[0, 2.42, 0]} scale={[0.53, 0.22, 0.57]}>
-        <sphereGeometry args={[1, 28, 14, 0, Math.PI * 2, 0, Math.PI * 0.62]} />
-        <meshStandardMaterial {...common} />
-      </mesh>
-      <mesh castShadow position={[0, 2.35, 0.28]}>
-        <boxGeometry args={[1.14, 0.06, 0.52]} />
-        <meshStandardMaterial {...common} />
-      </mesh>
-    </group>
-  );
-}
-
 function Figure({
   avatar,
   equipment,
   modelForGarment,
   baseAvatarAsset,
-  reflected = false,
   onBaseReady,
+  onBaseError,
 }: {
   avatar: Avatar;
   equipment: SlotEquipment;
   modelForGarment?: Avatar3DProps['modelForGarment'];
   baseAvatarAsset: Avatar3DAsset | false;
-  reflected?: boolean;
-  onBaseReady?: (assetUri: string) => void;
+  onBaseReady?: (assetUri: AvatarAssetSource) => void;
+  onBaseError?: (error: Error) => void;
 }) {
   const stretch = THREE.MathUtils.clamp(avatar.heightCm / 175, 0.88, 1.12);
   const bmi = avatar.weightKg / ((avatar.heightCm / 100) ** 2);
@@ -517,23 +528,13 @@ function Figure({
 
   const layer = (slot: WardrobeSlot) => {
     const garment = equipment[slot];
-    if (!garment) return null;
+    if (!garment || !hasRealGarmentPresentation(garment)) return null;
     const asset = modelForGarment?.(garment) ??
       (garment.modelUri ? { uri: garment.modelUri, fit: 'slot' as const } : undefined);
-    const demoProxy =
-      garment.modelUri?.startsWith('mock://') === true ||
-      asset?.uri.startsWith('mock://') === true;
-
-    if (demoProxy) {
-      return (
-        <ProceduralGarment
-          slot={slot}
-          garment={garment}
-          opacity={reflected ? 0.72 : 1}
-        />
-      );
-    }
-    if (!asset) return null;
+    if (
+      !asset ||
+      (typeof asset.uri === 'string' && !isRealGarmentModelUri(asset.uri))
+    ) return null;
 
     return (
       <ModelBoundary key={`${garment.id}-${asset.uri}`} fallback={null}>
@@ -553,6 +554,7 @@ function Figure({
             hiddenSlots={equippedSlots}
             avatar={avatar}
             onReady={onBaseReady}
+            onError={onBaseError}
           />
         </Suspense>
       ) : null}
@@ -568,20 +570,9 @@ function Figure({
 
 function Wardrobe({
   palette,
-  garments,
 }: {
   palette: (typeof ENVIRONMENT)[AvatarEnvironment];
-  garments: Garment[];
 }) {
-  const displayGarments = garments.slice(0, 5);
-  const railItems = displayGarments.length
-    ? displayGarments
-    : ([
-        { id: 'demo-1', colors: ['#7c4343'], status: 'ready' },
-        { id: 'demo-2', colors: ['#d7d0c6'], status: 'ready' },
-        { id: 'demo-3', colors: ['#4f596a'], status: 'ready' },
-        { id: 'demo-4', colors: ['#73624f'], status: 'ready' },
-      ] as Pick<Garment, 'id' | 'colors' | 'status'>[]);
   return (
     <group position={[-2.25, 0, -0.46]}>
       <mesh castShadow receiveShadow position={[0, 0.05, 0]}>
@@ -596,28 +587,6 @@ function Wardrobe({
         <cylinderGeometry args={[0.025, 0.025, 1.35, 12]} />
         <meshStandardMaterial color="#b89d70" metalness={0.65} roughness={0.24} />
       </mesh>
-      {railItems.map((garment, index) => {
-        const spacing = 1.08 / Math.max(railItems.length - 1, 1);
-        const x = -0.54 + index * spacing;
-        const color = garment.colors[0] ?? SLOT_COLORS.top;
-        return (
-        <group key={garment.id} position={[x, 0.75, 0.52]}>
-          <mesh position={[0, 0.47, 0]} rotation={[0, 0, Math.PI / 4]}>
-            <torusGeometry args={[0.18, 0.015, 8, 18, Math.PI]} />
-            <meshStandardMaterial color="#c6a66e" metalness={0.5} roughness={0.3} />
-          </mesh>
-          <mesh castShadow position={[0, 0, 0]} scale={[0.34, 0.65, 0.12]}>
-            <capsuleGeometry args={[0.42, 0.55, 6, 18]} />
-            <meshStandardMaterial
-              color={color}
-              transparent={garment.status !== 'ready'}
-              opacity={garment.status === 'failed' ? 0.45 : garment.status === 'processing' ? 0.72 : 1}
-              roughness={0.8}
-            />
-          </mesh>
-        </group>
-        );
-      })}
       {[-1.45, -1.85].map((y) => (
         <mesh key={y} castShadow position={[0, y, 0.48]}>
           <boxGeometry args={[1.4, 0.32, 0.58]} />
@@ -642,7 +611,7 @@ function FloatingGarment({
   const spacing = 1.15;
   const x = (index - (count - 1) / 2) * spacing + 0.55;
   const realModelUri =
-    garment.modelUri && !garment.modelUri.startsWith('mock://')
+    hasRealGarmentPresentation(garment) && isRealGarmentModelUri(garment.modelUri)
       ? garment.modelUri
       : null;
 
@@ -652,18 +621,16 @@ function FloatingGarment({
     group.current.rotation.y = clock.elapsedTime * 0.2 + index * 0.65;
   });
 
+  if (!realModelUri) return null;
+
   return (
     <group ref={group} position={[x, 0.15, 0.22]} scale={0.62}>
       <group position={[-center.x, -center.y, -center.z]}>
-        {realModelUri ? (
-          <ModelBoundary key={`${garment.id}-${realModelUri}`} fallback={null}>
-            <Suspense fallback={null}>
-              <LoadedGarment asset={{ uri: realModelUri, fit: 'slot' }} slot={garment.slot} />
-            </Suspense>
-          </ModelBoundary>
-        ) : (
-          <ProceduralGarment slot={garment.slot} garment={garment} />
-        )}
+        <ModelBoundary key={`${garment.id}-${realModelUri}`} fallback={null}>
+          <Suspense fallback={null}>
+            <LoadedGarment asset={{ uri: realModelUri, fit: 'slot' }} slot={garment.slot} />
+          </Suspense>
+        </ModelBoundary>
       </group>
       <pointLight position={[0.4, 1.3, 1.4]} intensity={2.5} distance={3} color="#fff7e8" />
     </group>
@@ -671,7 +638,9 @@ function FloatingGarment({
 }
 
 function FloatingWardrobe({ garments }: { garments: Garment[] }) {
-  const visible = garments.filter((garment) => garment.status !== 'failed').slice(0, 3);
+  const visible = garments
+    .filter((garment) => garment.status === 'ready' && hasRealGarmentPresentation(garment))
+    .slice(0, 3);
   return (
     <group>
       {visible.map((garment, index) => (
@@ -711,12 +680,10 @@ function Mirror({
       </mesh>
       <mesh position={[0, 0, 0.095]}>
         <planeGeometry args={[1.38, 4.34]} />
-        <meshPhysicalMaterial
+        <meshStandardMaterial
           color={palette.horizon}
           metalness={0.78}
           roughness={0.18}
-          clearcoat={0.8}
-          clearcoatRoughness={0.16}
         />
       </mesh>
       <group ref={reflection} position={[0, -0.05, 0.13]} scale={0.53}>
@@ -724,7 +691,6 @@ function Mirror({
           avatar={avatar}
           equipment={equipment}
           baseAvatarAsset={baseAvatarAsset}
-          reflected
         />
       </group>
       <mesh position={[-0.38, 0.45, 0.16]} rotation={[0, 0, -0.18]}>
@@ -745,6 +711,8 @@ function FashionRoom({
   wardrobeGarments,
   sceneMode,
   onBaseReady,
+  onBaseError,
+  onFrame,
 }: {
   avatar: Avatar;
   equipment: SlotEquipment;
@@ -754,7 +722,9 @@ function FashionRoom({
   baseAvatarAsset: Avatar3DAsset | false;
   wardrobeGarments: Garment[];
   sceneMode: AvatarSceneMode;
-  onBaseReady?: (assetUri: string) => void;
+  onBaseReady?: (assetUri: AvatarAssetSource) => void;
+  onBaseError?: (error: Error) => void;
+  onFrame?: () => void;
 }) {
   const avatarGroup = useRef<THREE.Group>(null);
   const yaw = useRef(rotation.current.yaw);
@@ -764,6 +734,7 @@ function FashionRoom({
   const avatarBaseY = isEditor ? 0 : 0.04;
 
   useFrame(({ camera, clock }, delta) => {
+    onFrame?.();
     const controls = rotation.current;
     if (!controls.interacting && Math.abs(controls.yawVelocity) > 0.001) {
       controls.yaw += controls.yawVelocity * delta;
@@ -794,23 +765,12 @@ function FashionRoom({
   return (
     <>
       <color attach="background" args={[background]} />
-      <fog attach="fog" args={[background, isEditor ? 11.5 : 9.5, isEditor ? 18 : 16]} />
       <ambientLight intensity={isEditor ? 1.15 : 0.82} color={isEditor ? '#fffdfa' : palette.light} />
       <hemisphereLight args={[isEditor ? '#ffffff' : palette.light, isEditor ? '#aaa7a0' : palette.floor, isEditor ? 1.55 : 1.25]} />
       <directionalLight
-        castShadow
         color={isEditor ? '#fff8ed' : palette.light}
         intensity={isEditor ? 3.2 : 2.7}
         position={isEditor ? [3.4, 5.8, 5.2] : [2.8, 5.7, 4.8]}
-        shadow-mapSize-width={1024}
-        shadow-mapSize-height={1024}
-        shadow-camera-near={0.5}
-        shadow-camera-far={15}
-        shadow-camera-left={-4.5}
-        shadow-camera-right={4.5}
-        shadow-camera-top={5}
-        shadow-camera-bottom={-5}
-        shadow-bias={-0.0003}
       />
       <pointLight
         position={[-3.2, 1.8, 2.8]}
@@ -831,36 +791,16 @@ function FashionRoom({
           </mesh>
           <mesh receiveShadow position={[0, -2.25, 0.14]}>
             <cylinderGeometry args={[1.45, 1.55, 0.12, 64]} />
-            <meshPhysicalMaterial
+            <meshStandardMaterial
               color="#c9c6bf"
               roughness={0.46}
               metalness={0.08}
-              clearcoat={0.36}
-              clearcoatRoughness={0.5}
             />
           </mesh>
           <mesh position={[0, -2.18, 0.14]} rotation={[Math.PI / 2, 0, 0]}>
             <torusGeometry args={[1.27, 0.012, 8, 64]} />
             <meshBasicMaterial color="#ffffff" transparent opacity={0.7} />
           </mesh>
-          <spotLight
-            position={[-2.8, 3.8, 3.6]}
-            target-position={[0, 0.2, 0]}
-            intensity={22}
-            distance={9}
-            angle={0.46}
-            penumbra={0.88}
-            color="#ffffff"
-          />
-          <spotLight
-            position={[2.5, 2.2, 2.1]}
-            target-position={[0, 0.55, 0]}
-            intensity={10}
-            distance={8}
-            angle={0.52}
-            penumbra={0.9}
-            color="#ffe7cf"
-          />
           <group ref={avatarGroup} position={[0, 0, 0.2]}>
             <Figure
               avatar={avatar}
@@ -868,6 +808,7 @@ function FashionRoom({
               modelForGarment={modelForGarment}
               baseAvatarAsset={baseAvatarAsset}
               onBaseReady={onBaseReady}
+              onBaseError={onBaseError}
             />
           </group>
         </>
@@ -879,7 +820,7 @@ function FashionRoom({
           </mesh>
           <mesh receiveShadow position={[0, 0.35, -1.18]}>
             <planeGeometry args={[12, 6]} />
-            <meshPhysicalMaterial color={palette.wall} roughness={0.86} clearcoat={0.06} />
+            <meshStandardMaterial color={palette.wall} roughness={0.86} />
           </mesh>
           {[-3.65, -1.82, 0, 1.82, 3.65].map((x) => (
             <mesh key={x} position={[x, 0.34, -1.145]}>
@@ -900,20 +841,7 @@ function FashionRoom({
             <cylinderGeometry args={[0.065, 0.065, 5.4, 20]} />
             <meshStandardMaterial color="#817466" metalness={0.62} roughness={0.22} />
           </mesh>
-          {[-1.65, -0.55, 0.55, 1.65].map((x) => (
-            <spotLight
-              key={x}
-              position={[x, 2.82, 0.4]}
-              target-position={[x * 0.22, 0.05, 0]}
-              intensity={9}
-              distance={7}
-              angle={0.4}
-              penumbra={0.82}
-              color={palette.light}
-            />
-          ))}
-
-          <Wardrobe palette={palette} garments={wardrobeGarments} />
+          <Wardrobe palette={palette} />
           {sceneMode === 'studio' ? (
             <>
               <mesh receiveShadow position={[0, -2.245, 0.12]}>
@@ -927,6 +855,7 @@ function FashionRoom({
                   modelForGarment={modelForGarment}
                   baseAvatarAsset={baseAvatarAsset}
                   onBaseReady={onBaseReady}
+                  onBaseError={onBaseError}
                 />
               </group>
               <Mirror
@@ -951,7 +880,11 @@ function FashionRoom({
 }
 
 class SceneBoundary extends Component<
-  { children: React.ReactNode; onError?: (error: Error) => void; fallback: React.ReactNode },
+  {
+    children: React.ReactNode;
+    onError?: (error: Error) => void;
+    fallback: (error: Error) => React.ReactNode;
+  },
   { error: Error | null }
 > {
   override state: { error: Error | null } = { error: null };
@@ -965,8 +898,35 @@ class SceneBoundary extends Component<
   }
 
   override render() {
-    return this.state.error ? this.props.fallback : this.props.children;
+    return this.state.error ? this.props.fallback(this.state.error) : this.props.children;
   }
+}
+
+function AvatarRuntimeFailure({
+  diagnostic,
+  onRetry,
+}: {
+  diagnostic: Avatar3DDiagnostic;
+  onRetry: () => void;
+}) {
+  return (
+    <View style={styles.unavailable} accessibilityRole="alert">
+      <Text style={styles.unavailableCode}>{diagnostic.code}</Text>
+      <Text style={styles.unavailableTitle}>{diagnostic.title}</Text>
+      <Text style={styles.unavailableCopy}>{diagnostic.message}</Text>
+      <Text numberOfLines={2} style={styles.unavailableDetail}>
+        {diagnostic.detail}
+      </Text>
+      <Pressable
+        accessibilityRole="button"
+        accessibilityLabel="Riprova a caricare la scena 3D"
+        onPress={onRetry}
+        style={({ pressed }) => [styles.retryButton, { opacity: pressed ? 0.68 : 1 }]}
+      >
+        <Text style={styles.retryText}>RIPROVA</Text>
+      </Pressable>
+    </View>
+  );
 }
 
 export function Avatar3D({
@@ -978,6 +938,7 @@ export function Avatar3D({
   wardrobeGarments,
   sceneMode = 'studio',
   environment = 'atelier',
+  active = true,
   interactive = true,
   style,
   onReady,
@@ -998,15 +959,47 @@ export function Avatar3D({
         scale: baseAvatarAsset.scale,
       })
     : 'hidden';
-  const sceneKey = `${sceneMode}:${baseAssetKey}`;
+  const [loadAttempt, setLoadAttempt] = useState(0);
+  const [activationEpoch, setActivationEpoch] = useState(0);
+  const sceneKey = createAvatarSceneKey(
+    sceneMode,
+    `${baseAssetKey}:session-${activationEpoch}`,
+    loadAttempt,
+  );
   const requiresBaseAvatar = sceneMode !== 'wardrobe' && Boolean(baseAvatarAsset);
+  const [resolvedBase, setResolvedBase] = useState<{
+    key: string;
+    asset: Avatar3DAsset | false | null;
+    error: unknown | null;
+  }>({ key: '', asset: null, error: null });
   const [canvasReadyKey, setCanvasReadyKey] = useState<string | null>(null);
   const [baseReadyKey, setBaseReadyKey] = useState<string | null>(null);
-  const [failedSceneKey, setFailedSceneKey] = useState<string | null>(null);
+  const [sceneFailure, setSceneFailure] = useState<{
+    key: string;
+    diagnostic: Avatar3DDiagnostic;
+  } | null>(null);
+  const [accessibilityRotation, setAccessibilityRotation] = useState(() =>
+    yawToDegrees(0.12),
+  );
   const notifiedReadyKey = useRef<string | null>(null);
+  const notifiedFailureKey = useRef<string | null>(null);
+  const previousActive = useRef(active);
+  const lastFrameAt = useRef(0);
+  const runtimeStage = useRef<AvatarRuntimeStage>('canvas');
+  const resolutionMatches = resolvedBase.key === sceneKey;
+  const runtimeBaseAvatarAsset = resolutionMatches ? resolvedBase.asset : null;
+  const resolutionError = resolutionMatches ? resolvedBase.error : null;
   const assetReady =
-    canvasReadyKey === sceneKey && (!requiresBaseAvatar || baseReadyKey === sceneKey);
-  const ready = assetReady || failedSceneKey === sceneKey;
+    canvasReadyKey === sceneKey &&
+    (!requiresBaseAvatar ||
+      (runtimeBaseAvatarAsset !== null && baseReadyKey === sceneKey));
+  const failureDiagnostic =
+    resolutionError != null
+      ? classifyAvatar3DError(resolutionError, 'asset')
+      : sceneFailure?.key === sceneKey
+        ? sceneFailure.diagnostic
+        : null;
+  const failed = failureDiagnostic != null;
   const rotation = useRef<RotationState>({
     yaw: 0.12,
     distance: cameraProfile.distance,
@@ -1020,6 +1013,59 @@ export function Avatar3D({
     pinch: 0,
     timestamp: 0,
   });
+
+  useEffect(() => {
+    if (previousActive.current && !active) {
+      // La sessione cambia durante il blur, quando il Canvas è già smontato:
+      // al focus successivo nessuno stato ready/error della vecchia GLView è riusato.
+      setActivationEpoch((epoch) => epoch + 1);
+    }
+    previousActive.current = active;
+  }, [active]);
+
+  useEffect(() => {
+    let mounted = true;
+    setCanvasReadyKey(null);
+    setBaseReadyKey(null);
+    setResolvedBase({ key: sceneKey, asset: null, error: null });
+
+    if (!requiresBaseAvatar || !baseAvatarAsset) {
+      runtimeStage.current = 'canvas';
+      setResolvedBase({ key: sceneKey, asset: false, error: null });
+      return () => {
+        mounted = false;
+      };
+    }
+
+    runtimeStage.current = 'asset';
+    void resolveAvatarAssetUri(baseAvatarAsset.uri)
+      .then((uri) => {
+        if (!mounted) return;
+        runtimeStage.current = 'canvas';
+        setResolvedBase({
+          key: sceneKey,
+          asset: { ...baseAvatarAsset, uri },
+          error: null,
+        });
+      })
+      .catch((error: unknown) => {
+        if (!mounted) return;
+        setResolvedBase({ key: sceneKey, asset: null, error });
+      });
+
+    return () => {
+      mounted = false;
+    };
+  }, [baseAvatarAsset, requiresBaseAvatar, sceneKey]);
+
+  const retryScene = useCallback(() => {
+    if (runtimeBaseAvatarAsset) {
+      useLoader.clear(GLTFLoader, runtimeBaseAvatarAsset.uri as string);
+    }
+    readyPlayerMeTextureFailures.clear();
+    runtimeStage.current = requiresBaseAvatar ? 'asset' : 'canvas';
+    setLoadAttempt((attempt) => attempt + 1);
+  }, [requiresBaseAvatar, runtimeBaseAvatarAsset]);
 
   const panResponder = useMemo(
     () => {
@@ -1079,6 +1125,7 @@ export function Avatar3D({
           MAX_YAW_VELOCITY,
         );
         if (Math.abs(rotation.current.yawVelocity) < 0.08) rotation.current.yawVelocity = 0;
+        setAccessibilityRotation(yawToDegrees(rotation.current.yaw));
       };
 
       return PanResponder.create({
@@ -1104,82 +1151,186 @@ export function Avatar3D({
     [cameraProfile.maxDistance, cameraProfile.minDistance, interactive],
   );
 
+  const handleAccessibilityAction = useCallback((event: AccessibilityActionEvent) => {
+    if (!interactive) return;
+    const direction =
+      event.nativeEvent.actionName === 'increment'
+        ? 1
+        : event.nativeEvent.actionName === 'decrement'
+          ? -1
+          : 0;
+    if (direction === 0) return;
+
+    rotation.current.interacting = false;
+    rotation.current.yawVelocity = 0;
+    rotation.current.yaw += direction * ACCESSIBLE_ROTATION_STEP;
+    setAccessibilityRotation(yawToDegrees(rotation.current.yaw));
+  }, [interactive]);
+
   const handleBaseReady = useCallback(
-    (assetUri: string) => {
-      if (!baseAvatarAsset || String(baseAvatarAsset.uri) !== String(assetUri)) return;
+    (assetUri: AvatarAssetSource) => {
+      if (
+        !runtimeBaseAvatarAsset ||
+        String(runtimeBaseAvatarAsset.uri) !== String(assetUri)
+      ) return;
+      runtimeStage.current = 'scene';
       setBaseReadyKey(sceneKey);
     },
-    [baseAvatarAsset, sceneKey],
+    [runtimeBaseAvatarAsset, sceneKey],
   );
 
   const handleSceneError = useCallback(
     (error: Error) => {
-      setFailedSceneKey(sceneKey);
-      onError?.(error);
+      if (notifiedFailureKey.current === sceneKey) return;
+      const diagnostic = classifyAvatar3DError(error, runtimeStage.current);
+      notifiedFailureKey.current = sceneKey;
+      setSceneFailure({ key: sceneKey, diagnostic });
+      onError?.(new Avatar3DRuntimeError(diagnostic));
     },
     [onError, sceneKey],
   );
 
+  const markFrame = useCallback(() => {
+    lastFrameAt.current = Date.now();
+  }, []);
+
   useEffect(() => {
-    if (!assetReady || notifiedReadyKey.current === sceneKey) return;
+    if (resolutionError == null || notifiedFailureKey.current === sceneKey) return;
+    const diagnostic = classifyAvatar3DError(resolutionError, 'asset');
+    notifiedFailureKey.current = sceneKey;
+    onError?.(new Avatar3DRuntimeError(diagnostic));
+  }, [onError, resolutionError, sceneKey]);
+
+  useEffect(() => {
+    if (!active || !assetReady || failed || notifiedReadyKey.current === sceneKey) return;
     notifiedReadyKey.current = sceneKey;
     onReady?.();
-  }, [assetReady, onReady, sceneKey]);
+  }, [active, assetReady, failed, onReady, sceneKey]);
 
-  const fallback = (
-    <View style={styles.unavailable}>
-      <Text style={styles.unavailableTitle}>Anteprima 3D non disponibile</Text>
-      <Text style={styles.unavailableCopy}>Il tuo look resta salvato. Riapri la stanza per riprovare.</Text>
-    </View>
-  );
+  useEffect(() => {
+    if (!active || assetReady || failed) return;
+    const timer = setTimeout(() => {
+      handleSceneError(
+        new Error(`Avatar 3D initialization timeout at ${runtimeStage.current} stage`),
+      );
+    }, INITIALIZATION_TIMEOUT_MS);
+    return () => clearTimeout(timer);
+  }, [active, assetReady, failed, handleSceneError, sceneKey]);
+
+  useEffect(() => {
+    if (!active || !assetReady || failed) return;
+    lastFrameAt.current = Date.now();
+    const monitor = setInterval(() => {
+      if (AppState.currentState !== 'active') {
+        lastFrameAt.current = Date.now();
+        return;
+      }
+      if (Date.now() - lastFrameAt.current > FRAME_STALL_TIMEOUT_MS) {
+        handleSceneError(new Error('Avatar 3D render loop stopped unexpectedly'));
+      }
+    }, 2_000);
+    return () => clearInterval(monitor);
+  }, [active, assetReady, failed, handleSceneError, sceneKey]);
 
   return (
     <View
-      accessibilityRole="adjustable"
-      accessibilityLabel="Avatar 3D nella dressing room"
-      accessibilityHint="Trascina a destra o sinistra per ruotare l'avatar a 360 gradi. Usa due dita per lo zoom."
+      accessible={!failed}
+      accessibilityRole={interactive ? 'adjustable' : 'image'}
+      accessibilityLabel={
+        interactive
+          ? 'Avatar 3D nella dressing room'
+          : sceneMode === 'wardrobe'
+            ? 'Anteprima 3D del guardaroba digitale'
+            : 'Anteprima 3D dell’avatar'
+      }
+      accessibilityHint={
+        interactive
+          ? "Trascina a destra o sinistra per ruotare l'avatar. Usa due dita per lo zoom; con il lettore schermo scorri verso l'alto o il basso per ruotare."
+          : undefined
+      }
+      accessibilityActions={interactive ? AVATAR_ACCESSIBILITY_ACTIONS : undefined}
+      accessibilityValue={
+        interactive
+          ? {
+              min: 0,
+              max: 359,
+              now: accessibilityRotation,
+              text: `${accessibilityRotation} gradi`,
+            }
+          : undefined
+      }
+      onAccessibilityAction={interactive ? handleAccessibilityAction : undefined}
       style={[styles.container, style]}
-      {...panResponder.panHandlers}
+      {...(interactive ? panResponder.panHandlers : {})}
     >
-      <SceneBoundary key={sceneKey} fallback={fallback} onError={handleSceneError}>
-        <Canvas
-          shadows
-          camera={{
-            fov: cameraProfile.fov,
-            near: 0.1,
-            far: 40,
-            position: [0, cameraProfile.targetY + 0.04, cameraProfile.distance],
-          }}
-          gl={{ antialias: true, alpha: false, powerPreference: 'high-performance' }}
-          onCreated={({ gl }) => {
-            gl.toneMapping = THREE.ACESFilmicToneMapping;
-            gl.toneMappingExposure = environment === 'night' ? 1.14 : 1.02;
-            gl.outputColorSpace = THREE.SRGBColorSpace;
-            setCanvasReadyKey(sceneKey);
-          }}
-        >
-          <Suspense fallback={null}>
-            <FashionRoom
-              avatar={avatar}
-              equipment={equipment}
-              environment={environment}
-              rotation={rotation}
-              modelForGarment={modelForGarment}
-              baseAvatarAsset={baseAvatarAsset}
-              wardrobeGarments={roomGarments}
-              sceneMode={sceneMode}
-              onBaseReady={handleBaseReady}
+      {failureDiagnostic ? (
+        <AvatarRuntimeFailure
+          diagnostic={failureDiagnostic}
+          onRetry={retryScene}
+        />
+      ) : active && runtimeBaseAvatarAsset !== null ? (
+        <SceneBoundary
+          key={sceneKey}
+          fallback={(error) => (
+            <AvatarRuntimeFailure
+              diagnostic={classifyAvatar3DError(error, runtimeStage.current)}
+              onRetry={retryScene}
             />
-          </Suspense>
-        </Canvas>
-      </SceneBoundary>
-      {!ready ? (
+          )}
+          onError={handleSceneError}
+        >
+          <Canvas
+            camera={{
+              fov: cameraProfile.fov,
+              near: 0.1,
+              far: 40,
+              position: [0, cameraProfile.targetY + 0.04, cameraProfile.distance],
+            }}
+            onCreated={({ gl }) => {
+              try {
+                if (Platform.OS !== 'web') {
+                  patchExpoGlPixelStore(
+                    gl.getContext() as unknown as ExpoGlPixelStoreContext,
+                  );
+                }
+                gl.toneMapping = THREE.ACESFilmicToneMapping;
+                gl.toneMappingExposure = environment === 'night' ? 1.14 : 1.02;
+                gl.outputColorSpace = THREE.SRGBColorSpace;
+                runtimeStage.current = requiresBaseAvatar ? 'asset' : 'scene';
+                lastFrameAt.current = Date.now();
+                setCanvasReadyKey(sceneKey);
+              } catch (error) {
+                handleSceneError(
+                  error instanceof Error ? error : new Error(String(error)),
+                );
+              }
+            }}
+          >
+            <Suspense fallback={null}>
+              <FashionRoom
+                avatar={avatar}
+                equipment={equipment}
+                environment={environment}
+                rotation={rotation}
+                modelForGarment={modelForGarment}
+                baseAvatarAsset={runtimeBaseAvatarAsset}
+                wardrobeGarments={roomGarments}
+                sceneMode={sceneMode}
+                onBaseReady={handleBaseReady}
+                onBaseError={handleSceneError}
+                onFrame={markFrame}
+              />
+            </Suspense>
+          </Canvas>
+        </SceneBoundary>
+      ) : null}
+      {active && !assetReady && !failed ? (
         <View style={styles.loading} pointerEvents="none">
           <ActivityIndicator color="#ffffff" />
           <Text style={styles.loadingText}>Caricamento digital human 3D…</Text>
         </View>
       ) : null}
-      {interactive && ready ? (
+      {active && interactive && assetReady ? (
         <View style={styles.gestureHint} pointerEvents="none">
           <Text style={styles.gestureHintText}>360° · TRASCINA · PIZZICA PER ZOOM</Text>
         </View>
@@ -1256,6 +1407,31 @@ const styles = StyleSheet.create({
     padding: 28,
     backgroundColor: '#24262d',
   },
+  unavailableCode: {
+    marginBottom: 10,
+    color: '#aebcff',
+    fontSize: 10,
+    fontWeight: '900',
+    letterSpacing: 1.4,
+  },
   unavailableTitle: { color: '#ffffff', fontSize: 16, fontWeight: '800', textAlign: 'center' },
   unavailableCopy: { color: '#bbbcc2', marginTop: 8, fontSize: 12, textAlign: 'center' },
+  unavailableDetail: {
+    maxWidth: 340,
+    marginTop: 8,
+    color: '#858792',
+    fontSize: 10,
+    lineHeight: 14,
+    textAlign: 'center',
+  },
+  retryButton: {
+    minWidth: 124,
+    marginTop: 18,
+    paddingHorizontal: 20,
+    paddingVertical: 11,
+    alignItems: 'center',
+    borderRadius: 999,
+    backgroundColor: '#edf0ff',
+  },
+  retryText: { color: '#161821', fontSize: 10, fontWeight: '900', letterSpacing: 1.1 },
 });

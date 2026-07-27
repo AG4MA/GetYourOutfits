@@ -1,12 +1,11 @@
 import { Ionicons } from '@expo/vector-icons';
+import { useIsFocused } from '@react-navigation/native';
 import * as Haptics from 'expo-haptics';
 import { Image } from 'expo-image';
 import { useRouter } from 'expo-router';
 import { useMemo, useState } from 'react';
 import { Alert, Pressable, ScrollView, Share, StyleSheet, Text, View } from 'react-native';
 
-import { Button } from '@/components/Button';
-import { Chip } from '@/components/Chip';
 import { Screen } from '@/components/Screen';
 import { SLOT_LABEL } from '@/domain/labels';
 import { WARDROBE_SLOTS, type Garment, type WardrobeSlot } from '@/domain/types';
@@ -14,9 +13,9 @@ import type { AvatarEnvironment } from '@/features/avatar/Avatar3D';
 import { DressingRoom } from '@/features/avatar/DressingRoom';
 import { hasAnyWorn, wornGarments } from '@/features/outfits/helpers';
 import { OutfitFormModal } from '@/features/outfits/OutfitFormModal';
+import { hasRealGarmentPresentation } from '@/services/garment/assetReadiness';
 import { useAppStore } from '@/store';
 import { useTheme } from '@/theme/ThemeProvider';
-import { isColorPhoto } from '@/utils/photo';
 
 type Filter = 'all' | WardrobeSlot;
 
@@ -31,22 +30,29 @@ const ENVIRONMENTS: readonly {
 ];
 
 function GarmentImage({ garment, style }: { garment: Garment; style: object }) {
-  return isColorPhoto(garment.photoUri) ? (
-    <View style={[style, { backgroundColor: garment.photoUri }]} />
+  const theme = useTheme();
+  return hasRealGarmentPresentation(garment) ? (
+    <Image
+      source={{ uri: garment.assetPreview.thumbnailUri }}
+      style={[style, { backgroundColor: theme.colors.surfaceAlt }]}
+      contentFit="contain"
+    />
   ) : (
-    <Image source={{ uri: garment.photoUri }} style={style} contentFit="cover" />
+    <View style={[style, styles.quickAssetMissing, { backgroundColor: theme.colors.surfaceAlt }]}>
+      <Ionicons name="warning-outline" size={20} color={theme.colors.danger} />
+    </View>
   );
 }
 
 export default function HomeScreen() {
   const theme = useTheme();
   const router = useRouter();
+  const isFocused = useIsFocused();
   const garments = useAppStore((state) => state.garments);
   const avatar = useAppStore((state) => state.avatar);
   const worn = useAppStore((state) => state.worn);
   const resolve = useAppStore((state) => state.garmentById);
   const toggleWear = useAppStore((state) => state.toggleWear);
-  const clearSlot = useAppStore((state) => state.clearSlot);
   const saveCurrentOutfit = useAppStore((state) => state.saveCurrentOutfit);
 
   const [filter, setFilter] = useState<Filter>('all');
@@ -55,15 +61,17 @@ export default function HomeScreen() {
   const [savedNotice, setSavedNotice] = useState<string | null>(null);
 
   const wornList = wornGarments(worn, resolve);
+  const lookHasItems = hasAnyWorn(worn);
   const visibleGarments = useMemo(
     () =>
       (filter === 'all' ? garments : garments.filter((garment) => garment.slot === filter)).filter(
-        (garment) => garment.status !== 'failed',
+        (garment) => garment.status === 'ready' && hasRealGarmentPresentation(garment),
       ),
     [filter, garments],
   );
+
   const share = async () => {
-    if (!hasAnyWorn(worn)) {
+    if (!lookHasItems) {
       Alert.alert('Il look è ancora vuoto', 'Scegli almeno un capo dal cambio rapido.');
       return;
     }
@@ -74,6 +82,11 @@ export default function HomeScreen() {
     } catch {
       Alert.alert('Condivisione non riuscita', 'Riprova tra qualche istante.');
     }
+  };
+
+  const openSave = () => {
+    if (lookHasItems) setSaveVisible(true);
+    else Alert.alert('Il look è ancora vuoto', 'Scegli almeno un capo dal cambio rapido.');
   };
 
   const changeEnvironment = (nextEnvironment: AvatarEnvironment) => {
@@ -93,27 +106,50 @@ export default function HomeScreen() {
   ];
 
   return (
-    <Screen title="Studio" subtitle="Il tuo spazio, il tuo guardaroba, un look alla volta.">
-      <ScrollView contentContainerStyle={styles.content} showsVerticalScrollIndicator={false}>
-        <View style={styles.environment}>
-          <DressingRoom
-            avatar={avatar}
-            worn={worn}
-            resolve={resolve}
-            idPrefix="home-studio"
-            variant="compact"
-            interactive
-            environment={environment}
-            wardrobeGarments={garments}
-          />
-        </View>
-
-        <View style={styles.sceneMeta}>
-          <View style={styles.sceneName}>
-            <View style={[styles.liveDot, { backgroundColor: theme.colors.success }]} />
-            <Text style={[styles.sceneText, { color: theme.colors.textMuted }]}>Studio 3D · Avatar interattivo</Text>
+    <Screen>
+      <View style={[styles.appBar, { borderBottomColor: theme.colors.line }]}>
+        <View style={styles.brandLockup}>
+          <View style={[styles.brandMark, { backgroundColor: theme.colors.accent }]}>
+            <View style={[styles.brandMarkCore, { backgroundColor: theme.colors.bg }]} />
           </View>
-          <View style={styles.environmentSwitch}>
+          <View>
+            <Text style={[styles.brandEyebrow, { color: theme.colors.textMuted }]}>GET YOUR OUTFIT</Text>
+            <Text style={[styles.appTitle, { color: theme.colors.text }]}>Studio</Text>
+          </View>
+        </View>
+        <Pressable
+          accessibilityRole="button"
+          accessibilityLabel="Apri i look salvati"
+          onPress={() => router.navigate('/outfits')}
+          style={({ pressed }) => [
+            styles.libraryShortcut,
+            {
+              backgroundColor: theme.colors.surface,
+              borderColor: theme.colors.line,
+              opacity: pressed ? 0.68 : 1,
+            },
+          ]}
+        >
+          <Ionicons name="albums-outline" size={20} color={theme.colors.text} />
+        </Pressable>
+      </View>
+
+      <ScrollView contentContainerStyle={styles.content} showsVerticalScrollIndicator={false}>
+        <DressingRoom
+          avatar={avatar}
+          worn={worn}
+          resolve={resolve}
+          idPrefix="home-studio"
+          variant="compact"
+          height={390}
+          active={isFocused}
+          interactive
+          environment={environment}
+          wardrobeGarments={garments}
+        />
+
+        <View style={styles.controlRail}>
+          <View style={[styles.environmentSwitch, { backgroundColor: theme.colors.surfaceAlt }]}>
             {ENVIRONMENTS.map((item) => {
               const selected = item.key === environment;
               return (
@@ -126,20 +162,21 @@ export default function HomeScreen() {
                   style={({ pressed }) => [
                     styles.environmentButton,
                     {
-                      backgroundColor: selected ? theme.colors.accent : theme.colors.surfaceAlt,
-                      opacity: pressed ? 0.72 : 1,
+                      backgroundColor: selected ? theme.colors.surfaceRaised : 'transparent',
+                      opacity: pressed ? 0.65 : 1,
                     },
                   ]}
                 >
                   <Ionicons
                     name={item.icon}
-                    size={12}
-                    color={selected ? theme.colors.accentInk : theme.colors.textMuted}
+                    size={14}
+                    color={selected ? theme.colors.accent : theme.colors.textMuted}
                   />
                   <Text
+                    numberOfLines={1}
                     style={[
                       styles.environmentLabel,
-                      { color: selected ? theme.colors.accentInk : theme.colors.textMuted },
+                      { color: selected ? theme.colors.text : theme.colors.textMuted },
                     ]}
                   >
                     {item.label}
@@ -148,52 +185,40 @@ export default function HomeScreen() {
               );
             })}
           </View>
-        </View>
 
-        {wornList.length ? (
-          <ScrollView
-            horizontal
-            showsHorizontalScrollIndicator={false}
-            contentContainerStyle={styles.wornRow}
+          <Pressable
+            accessibilityRole="button"
+            accessibilityLabel="Salva look"
+            onPress={openSave}
+            style={({ pressed }) => [
+              styles.iconAction,
+              { backgroundColor: theme.colors.accent, opacity: pressed ? 0.72 : 1 },
+            ]}
           >
-            {wornList.map((garment) => (
-              <Pressable
-                key={garment.id}
-                onPress={() => clearSlot(garment.slot)}
-                style={({ pressed }) => [
-                  styles.wornChip,
-                  { backgroundColor: theme.colors.surfaceAlt, opacity: pressed ? 0.68 : 1 },
-                ]}
-              >
-                <Text style={[styles.wornChipText, { color: theme.colors.text }]}>
-                  {garment.name}
-                </Text>
-                <Ionicons name="close" size={14} color={theme.colors.textMuted} />
-              </Pressable>
-            ))}
-          </ScrollView>
-        ) : null}
-
-        <View style={styles.actions}>
-          <View style={styles.actionItem}>
-            <Button
-              label="Salva look"
-              icon="bookmark-outline"
-              onPress={() => {
-                if (hasAnyWorn(worn)) setSaveVisible(true);
-                else Alert.alert('Il look è ancora vuoto', 'Scegli almeno un capo dal cambio rapido.');
-              }}
-            />
-          </View>
-          <View style={styles.actionItem}>
-            <Button label="Condividi" icon="share-outline" variant="secondary" onPress={share} />
-          </View>
+            <Ionicons name="bookmark-outline" size={19} color={theme.colors.accentInk} />
+          </Pressable>
+          <Pressable
+            accessibilityRole="button"
+            accessibilityLabel="Condividi look"
+            onPress={share}
+            style={({ pressed }) => [
+              styles.iconAction,
+              {
+                backgroundColor: theme.colors.surface,
+                borderColor: theme.colors.line,
+                opacity: pressed ? 0.68 : 1,
+              },
+            ]}
+          >
+            <Ionicons name="share-outline" size={19} color={theme.colors.text} />
+          </Pressable>
         </View>
 
         {savedNotice ? (
           <Pressable
             accessibilityRole="button"
             accessibilityLabel={`Apri il look ${savedNotice}`}
+            accessibilityLiveRegion="polite"
             onPress={() => router.navigate('/outfits')}
             style={({ pressed }) => [
               styles.savedNotice,
@@ -205,26 +230,29 @@ export default function HomeScreen() {
             ]}
           >
             <View style={[styles.savedIcon, { backgroundColor: theme.colors.accent }]}>
-              <Ionicons name="checkmark" size={14} color={theme.colors.accentInk} />
+              <Ionicons name="checkmark" size={13} color={theme.colors.accentInk} />
             </View>
-            <View style={styles.savedCopy}>
-              <Text style={[styles.savedTitle, { color: theme.colors.text }]}>{savedNotice} salvato</Text>
-              <Text style={[styles.savedSubtitle, { color: theme.colors.textMuted }]}>Disponibile nei tuoi Look</Text>
-            </View>
+            <Text numberOfLines={1} style={[styles.savedTitle, { color: theme.colors.text }]}>
+              {savedNotice} salvato nei Look
+            </Text>
             <Ionicons name="arrow-forward" size={16} color={theme.colors.accent} />
           </Pressable>
         ) : null}
 
         <View style={styles.quickHeader}>
-          <View>
-            <Text style={[styles.quickEyebrow, { color: theme.colors.accent }]}>CAMBIO RAPIDO</Text>
-            <Text style={[styles.quickTitle, { color: theme.colors.text }]}>Prova in un tocco</Text>
+          <View style={styles.quickHeading}>
+            <Text style={[styles.quickTitle, { color: theme.colors.text }]}>Guardaroba rapido</Text>
+            <Text style={[styles.quickCount, { color: theme.colors.textMuted }]}>
+              {garments.length} {garments.length === 1 ? 'capo' : 'capi'}
+            </Text>
           </View>
           <Pressable
+            accessibilityRole="button"
+            accessibilityLabel="Apri armadio"
             onPress={() => router.navigate('/wardrobe')}
-            style={({ pressed }) => [styles.manage, { opacity: pressed ? 0.6 : 1 }]}
+            style={({ pressed }) => [styles.manage, { opacity: pressed ? 0.58 : 1 }]}
           >
-            <Text style={[styles.manageText, { color: theme.colors.accent }]}>Apri armadio</Text>
+            <Text style={[styles.manageText, { color: theme.colors.accent }]}>Armadio</Text>
             <Ionicons name="arrow-forward" size={15} color={theme.colors.accent} />
           </Pressable>
         </View>
@@ -234,14 +262,33 @@ export default function HomeScreen() {
           showsHorizontalScrollIndicator={false}
           contentContainerStyle={styles.filters}
         >
-          {filters.map((item) => (
-            <Chip
-              key={item.key}
-              label={item.label}
-              selected={filter === item.key}
-              onPress={() => setFilter(item.key)}
-            />
-          ))}
+          {filters.map((item) => {
+            const selected = filter === item.key;
+            return (
+              <Pressable
+                key={item.key}
+                accessibilityRole="tab"
+                accessibilityState={{ selected }}
+                onPress={() => setFilter(item.key)}
+                style={({ pressed }) => [
+                  styles.filterTab,
+                  {
+                    borderBottomColor: selected ? theme.colors.accent : 'transparent',
+                    opacity: pressed ? 0.58 : 1,
+                  },
+                ]}
+              >
+                <Text
+                  style={[
+                    styles.filterLabel,
+                    { color: selected ? theme.colors.text : theme.colors.textMuted },
+                  ]}
+                >
+                  {item.label}
+                </Text>
+              </Pressable>
+            );
+          })}
         </ScrollView>
 
         {visibleGarments.length ? (
@@ -255,46 +302,28 @@ export default function HomeScreen() {
               return (
                 <Pressable
                   key={garment.id}
+                  accessibilityRole="button"
+                  accessibilityLabel={selected ? `Rimuovi ${garment.name}` : `Indossa ${garment.name}`}
+                  accessibilityState={{ selected }}
                   onPress={() => toggleGarment(garment)}
-                  disabled={garment.status === 'processing'}
                   style={({ pressed }) => [
                     styles.quickCard,
                     {
                       backgroundColor: theme.colors.surfaceRaised,
-                      borderColor: selected ? theme.colors.accent : 'transparent',
-                      opacity: garment.status === 'processing' ? 0.55 : pressed ? 0.86 : 1,
+                      borderColor: selected ? theme.colors.accent : theme.colors.line,
+                      opacity: pressed ? 0.78 : 1,
                       shadowColor: theme.colors.shadow,
                     },
                   ]}
                 >
                   <GarmentImage garment={garment} style={styles.quickImage} />
-                  {garment.status === 'processing' || isColorPhoto(garment.photoUri) ? (
-                    <View
-                      style={[
-                        styles.assetBadge,
-                        {
-                          backgroundColor:
-                            garment.status === 'processing'
-                              ? theme.colors.warning
-                              : 'rgba(20,22,20,0.78)',
-                        },
-                      ]}
-                    >
-                      <Text style={styles.assetBadgeText}>
-                        {garment.status === 'processing' ? 'ELABORAZIONE' : 'DEMO'}
-                      </Text>
-                    </View>
-                  ) : null}
                   {selected ? (
                     <View style={[styles.quickCheck, { backgroundColor: theme.colors.accent }]}>
-                      <Ionicons name="checkmark" size={13} color={theme.colors.accentInk} />
+                      <Ionicons name="checkmark" size={12} color={theme.colors.accentInk} />
                     </View>
                   ) : null}
                   <Text numberOfLines={1} style={[styles.quickName, { color: theme.colors.text }]}>
                     {garment.name}
-                  </Text>
-                  <Text style={[styles.quickSlot, { color: theme.colors.textSubtle }]}>
-                    {SLOT_LABEL[garment.slot]}
                   </Text>
                 </Pressable>
               );
@@ -302,19 +331,24 @@ export default function HomeScreen() {
           </ScrollView>
         ) : (
           <Pressable
+            accessibilityRole="button"
+            accessibilityLabel="Aggiungi il primo capo nell'Armadio"
             onPress={() => router.navigate('/wardrobe')}
-            style={[styles.emptyQuick, { backgroundColor: theme.colors.surface }]}
+            style={({ pressed }) => [
+              styles.emptyQuick,
+              { backgroundColor: theme.colors.surface, opacity: pressed ? 0.7 : 1 },
+            ]}
           >
             <View style={[styles.emptyIcon, { backgroundColor: theme.colors.accentSoft }]}>
-              <Ionicons name="scan-outline" size={21} color={theme.colors.accent} />
+              <Ionicons name="scan-outline" size={20} color={theme.colors.accent} />
             </View>
             <View style={styles.emptyCopy}>
-              <Text style={[styles.emptyTitle, { color: theme.colors.text }]}>Aggiungi il primo capo</Text>
-              <Text style={[styles.emptySubtitle, { color: theme.colors.textMuted }]}>
-                Digitalizzalo nell’Armadio e provalo qui.
+              <Text style={[styles.emptyTitle, { color: theme.colors.text }]}>Digitalizza un capo</Text>
+              <Text numberOfLines={1} style={[styles.emptySubtitle, { color: theme.colors.textMuted }]}>
+                Comparirà qui pronto da provare.
               </Text>
             </View>
-            <Ionicons name="chevron-forward" size={19} color={theme.colors.textSubtle} />
+            <Ionicons name="chevron-forward" size={18} color={theme.colors.textSubtle} />
           </Pressable>
         )}
       </ScrollView>
@@ -341,117 +375,152 @@ export default function HomeScreen() {
 }
 
 const styles = StyleSheet.create({
-  content: { paddingHorizontal: 20, paddingTop: 4, paddingBottom: 38 },
-  environment: { position: 'relative' },
-  sceneMeta: {
-    gap: 9,
-    paddingVertical: 11,
+  appBar: {
+    minHeight: 58,
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    paddingHorizontal: 14,
+    borderBottomWidth: StyleSheet.hairlineWidth,
   },
-  sceneName: { flexDirection: 'row', alignItems: 'center', gap: 7 },
-  liveDot: { width: 6, height: 6, borderRadius: 3 },
-  sceneText: { fontSize: 10, fontWeight: '600' },
-  environmentSwitch: { flexDirection: 'row', alignItems: 'center', gap: 4 },
+  brandLockup: { flexDirection: 'row', alignItems: 'center', gap: 10 },
+  brandMark: {
+    width: 22,
+    height: 22,
+    borderRadius: 7,
+    alignItems: 'center',
+    justifyContent: 'center',
+    transform: [{ rotate: '9deg' }],
+  },
+  brandMarkCore: { width: 7, height: 7, borderRadius: 2 },
+  brandEyebrow: { fontSize: 7, fontWeight: '900', letterSpacing: 1.35, lineHeight: 9 },
+  appTitle: { fontSize: 20, fontWeight: '700', letterSpacing: -0.45, lineHeight: 24 },
+  libraryShortcut: {
+    width: 44,
+    height: 44,
+    alignItems: 'center',
+    justifyContent: 'center',
+    borderWidth: 1,
+    borderRadius: 13,
+  },
+  content: { paddingHorizontal: 14, paddingTop: 10, paddingBottom: 30 },
+  controlRail: {
+    alignSelf: 'stretch',
+    minWidth: 0,
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 8,
+    marginTop: 8,
+  },
+  environmentSwitch: {
+    flex: 1,
+    width: 0,
+    minWidth: 0,
+    flexShrink: 1,
+    height: 48,
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 2,
+    padding: 2,
+    borderRadius: 12,
+  },
   environmentButton: {
     flex: 1,
-    minHeight: 28,
+    minWidth: 0,
+    minHeight: 44,
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'center',
     gap: 4,
-    paddingHorizontal: 8,
-    borderRadius: 999,
+    paddingHorizontal: 5,
+    borderRadius: 10,
   },
-  environmentLabel: { fontSize: 8, fontWeight: '800', letterSpacing: 0.15 },
-  wornRow: { gap: 7, paddingVertical: 3, paddingRight: 16 },
-  wornChip: {
+  environmentLabel: { flexShrink: 1, fontSize: 8, fontWeight: '800', letterSpacing: 0.1 },
+  iconAction: {
+    width: 48,
+    height: 48,
+    flexShrink: 0,
+    alignItems: 'center',
+    justifyContent: 'center',
+    borderWidth: 1,
+    borderColor: 'transparent',
+    borderRadius: 12,
+  },
+  savedNotice: {
+    minHeight: 44,
     flexDirection: 'row',
     alignItems: 'center',
-    gap: 6,
-    paddingHorizontal: 11,
-    paddingVertical: 7,
-    borderRadius: 999,
+    gap: 8,
+    marginTop: 8,
+    paddingHorizontal: 10,
+    borderWidth: 1,
+    borderRadius: 12,
   },
-  wornChipText: { fontSize: 11, fontWeight: '600' },
-  actions: { flexDirection: 'row', gap: 10, marginTop: 12 },
-  actionItem: { flex: 1 },
-  savedNotice: {
-    minHeight: 62,
+  savedIcon: { width: 24, height: 24, borderRadius: 7, alignItems: 'center', justifyContent: 'center' },
+  savedTitle: { flex: 1, fontSize: 11, fontWeight: '800' },
+  quickHeader: {
+    minHeight: 48,
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    marginTop: 12,
+  },
+  quickHeading: { flexDirection: 'row', alignItems: 'baseline', gap: 7 },
+  quickTitle: { fontSize: 16, fontWeight: '700', letterSpacing: -0.25 },
+  quickCount: { fontSize: 10, fontWeight: '600' },
+  manage: {
+    minHeight: 44,
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: 4,
+    paddingLeft: 12,
+  },
+  manageText: { fontSize: 11, fontWeight: '800' },
+  filters: { paddingRight: 14, marginBottom: 9 },
+  filterTab: {
+    minHeight: 44,
+    justifyContent: 'center',
+    paddingHorizontal: 12,
+    borderBottomWidth: 2,
+  },
+  filterLabel: { fontSize: 10, fontWeight: '800' },
+  quickList: { gap: 8, paddingRight: 14, paddingBottom: 3 },
+  quickCard: {
+    width: 84,
+    minHeight: 116,
+    overflow: 'hidden',
+    borderWidth: 1,
+    borderRadius: 13,
+    paddingBottom: 7,
+    shadowOpacity: 0.05,
+    shadowRadius: 6,
+    shadowOffset: { width: 0, height: 3 },
+    elevation: 1,
+  },
+  quickImage: { width: '100%', height: 88 },
+  quickAssetMissing: { alignItems: 'center', justifyContent: 'center' },
+  quickCheck: {
+    position: 'absolute',
+    top: 5,
+    right: 5,
+    width: 20,
+    height: 20,
+    borderRadius: 7,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  quickName: { fontSize: 10, fontWeight: '700', paddingHorizontal: 7, marginTop: 7 },
+  emptyQuick: {
+    minHeight: 68,
     flexDirection: 'row',
     alignItems: 'center',
     gap: 10,
-    marginTop: 10,
-    paddingHorizontal: 12,
-    borderWidth: 1,
-    borderRadius: 17,
+    borderRadius: 14,
+    paddingHorizontal: 11,
   },
-  savedIcon: { width: 28, height: 28, borderRadius: 9, alignItems: 'center', justifyContent: 'center' },
-  savedCopy: { flex: 1 },
-  savedTitle: { fontSize: 12, fontWeight: '800' },
-  savedSubtitle: { fontSize: 10, marginTop: 1 },
-  quickHeader: {
-    flexDirection: 'row',
-    alignItems: 'flex-end',
-    justifyContent: 'space-between',
-    marginTop: 30,
-    marginBottom: 14,
-  },
-  quickEyebrow: { fontSize: 9, fontWeight: '800', letterSpacing: 1.35, marginBottom: 4 },
-  quickTitle: { fontSize: 21, fontWeight: '700', letterSpacing: -0.55 },
-  manage: { flexDirection: 'row', alignItems: 'center', gap: 4, paddingVertical: 5 },
-  manageText: { fontSize: 11, fontWeight: '700' },
-  filters: { gap: 8, paddingBottom: 15 },
-  quickList: { gap: 10, paddingRight: 20, paddingBottom: 4 },
-  quickCard: {
-    width: 112,
-    overflow: 'hidden',
-    borderWidth: 1.5,
-    borderRadius: 18,
-    paddingBottom: 10,
-    shadowOpacity: 0.07,
-    shadowRadius: 9,
-    shadowOffset: { width: 0, height: 4 },
-    elevation: 1,
-  },
-  quickImage: { width: '100%', height: 126 },
-  assetBadge: {
-    position: 'absolute',
-    top: 8,
-    left: 8,
-    minHeight: 22,
-    justifyContent: 'center',
-    paddingHorizontal: 7,
-    borderRadius: 7,
-  },
-  assetBadgeText: { color: '#FFFFFF', fontSize: 7, fontWeight: '900', letterSpacing: 0.7 },
-  quickCheck: {
-    position: 'absolute',
-    top: 8,
-    right: 8,
-    width: 24,
-    height: 24,
-    borderRadius: 12,
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  quickName: { fontSize: 12, fontWeight: '700', paddingHorizontal: 10, marginTop: 9 },
-  quickSlot: {
-    fontSize: 8,
-    fontWeight: '800',
-    letterSpacing: 0.8,
-    textTransform: 'uppercase',
-    paddingHorizontal: 10,
-    marginTop: 2,
-  },
-  emptyQuick: {
-    minHeight: 82,
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 12,
-    borderRadius: 19,
-    padding: 14,
-  },
-  emptyIcon: { width: 44, height: 44, borderRadius: 15, alignItems: 'center', justifyContent: 'center' },
+  emptyIcon: { width: 44, height: 44, borderRadius: 12, alignItems: 'center', justifyContent: 'center' },
   emptyCopy: { flex: 1 },
-  emptyTitle: { fontSize: 14, fontWeight: '700' },
-  emptySubtitle: { fontSize: 11, lineHeight: 16, marginTop: 2 },
+  emptyTitle: { fontSize: 13, fontWeight: '800' },
+  emptySubtitle: { fontSize: 10, marginTop: 2 },
 });

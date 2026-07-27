@@ -11,8 +11,12 @@
     "typecheck": "tsc --noEmit",
     "lint": "eslint . --ext .ts,.tsx",
     "test": "jest",
+    "backend:typecheck": "npm --prefix backend run typecheck",
+    "backend:test": "npm --prefix backend test",
     "verify:3d": "node scripts/verify-3d-asset.mjs",
-    "smoke:3d": "expo export --platform android --output-dir .expo-smoke --clear --dump-assetmap && node scripts/verify-3d-asset.mjs .expo-smoke/assetmap.json",
+    "smoke:3d": "npm run smoke:3d:ios && npm run smoke:3d:android",
+    "smoke:3d:ios": "expo export --platform ios --output-dir .expo-smoke-ios --clear --dump-assetmap && node scripts/verify-3d-asset.mjs .expo-smoke-ios/assetmap.json",
+    "smoke:3d:android": "expo export --platform android --output-dir .expo-smoke-android --clear --dump-assetmap && node scripts/verify-3d-asset.mjs .expo-smoke-android/assetmap.json",
     "reset": "expo start -c"
   },
   "dependencies": {

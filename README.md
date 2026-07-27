@@ -26,9 +26,14 @@ npm test -- --runInBand
 npx expo-doctor
 ```
 
-L'app parte in **modalità mock** (`EXPO_PUBLIC_USE_MOCK_BACKEND=true`): funziona
-end-to-end senza backend né GPU, con un armadio di capi campione. Copia
-`.env.example` in `.env.local` per cambiare configurazione.
+L'app parte con il **backend reale** (`EXPO_PUBLIC_USE_MOCK_BACKEND=false`) e
+con un armadio vuoto. Il mock richiede un opt-in esplicito ed è riservato ai
+test locali: i suoi URI non sono pubblicabili e non vengono mostrati come 3D.
+
+Il control plane locale KIRI-first è in [`backend/`](backend/README.md). Parte
+anche senza credenziali per esporre health/diagnostica, ma rifiuta le scansioni
+con `503` finché `KIRI_API_KEY` non è configurata: non genera mai cubi o asset
+placeholder.
 
 ## I cinque fronti del prodotto
 
@@ -82,7 +87,7 @@ Due implementazioni intercambiabili, scelte da `env.useMockBackend`:
 
 | | File | Uso |
 |---|---|---|
-| **Mock** | [`MockGarmentService`](src/services/garment/MockGarmentService.ts) | Simula l'elaborazione async in-app. Sviluppo, demo, test. |
+| **Mock** | [`MockGarmentService`](src/services/garment/MockGarmentService.ts) | Simula il contratto asincrono nei test; non produce asset pubblicabili. |
 | **Remote** | [`RemoteGarmentService`](src/services/garment/RemoteGarmentService.ts) | Upload multipart e polling dell'API reale. |
 
 La UI dipende **solo** dall'interfaccia: sostituire il mock con la GPU vera non
@@ -94,6 +99,12 @@ POST /v1/garments/scan   multipart(photo,sourceVideo?,photo_back,...) -> { garme
 GET  /v1/garments/:id                                  -> { garment }
 ```
 
+Durante `processing`, il backend può restituire un
+`reconstructionArtifact` con il GLB reale grezzo
+(`kind: 'reconstruction-review'`, hash/byte length verificabili, `nativeSafe: true`,
+`wearable: false`). L'app lo rende ruotabile nella review, ma non lo promuove
+mai ad Armadio/Avatar senza il manifest definitivo completo.
+
 `name` e `slot` sono hint facoltativi: il servizio remoto deve riconoscere il
 tipo di capo e restituire nome, categoria, tag, texture e manifest 3D validato.
 
@@ -104,7 +115,7 @@ tipo di capo e restituire nome, categoria, tag, texture e manifest 3D validato.
 - ✅ Foto ridimensionate senza violare il quality gate, video orbitali inviati
   in originale e foto conservate nello storage persistente dell'app;
   scansioni sospese riprese alla riapertura e ritentabili in caso di errore.
-- ✅ Modalità mock end-to-end, client remoto multipart pronto, tema chiaro/scuro,
+- ✅ Mock isolato ai test, client remoto multipart pronto, tema chiaro/scuro,
   dominio tipizzato, lint e test automatici.
 - ✅ Renderer OpenGL/Three.js compatibile con Expo Go 54: avatar full-body GLB
   locale, idle, rotazione, zoom, luci, ombre, armadio 3D e specchio sincronizzato.
@@ -112,8 +123,7 @@ tipo di capo e restituire nome, categoria, tag, texture e manifest 3D validato.
 
 L'avatar primario è un GLB locale e non viene sostituito da un corpo procedurale.
 La ricostruzione fedele dei capi fotografati richiede il backend GPU indicato
-sopra; la modalità mock è marcata `DEMO`, usa soltanto proxy dichiarati e non
-finge di aver prodotto geometria o texture dalla foto.
+sopra; il mock di test non produce, mostra o pubblica geometria sostitutiva.
 La condivisione invia oggi la descrizione del look, non un'immagine renderizzata.
 
 ## Prototipo

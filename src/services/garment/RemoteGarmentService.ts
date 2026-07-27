@@ -31,7 +31,7 @@ export class RemoteGarmentService implements GarmentService {
     options?: GarmentRequestOptions,
   ): Promise<PendingGarment> {
     const form = new FormData();
-    const requestId = createId('scan_');
+    const requestId = req.clientRequestId?.trim() || createId('scan_');
     if (req.name?.trim()) form.append('name', req.name.trim());
     if (req.slot) form.append('slot', req.slot);
     form.append('clientRequestId', requestId);
@@ -61,6 +61,7 @@ export class RemoteGarmentService implements GarmentService {
       '/v1/garments/scan',
       form,
       {
+        timeoutMs: 15 * 60_000,
         signal: options?.signal,
         headers: { 'Idempotency-Key': requestId },
       },

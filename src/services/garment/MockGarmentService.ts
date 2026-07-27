@@ -27,8 +27,8 @@ const FAKE_COLORS = [
 
 /**
  * Backend finto: nessuna rete, nessuna GPU. Simula un'elaborazione asincrona
- * (una foto diventa "pronta" dopo qualche secondo) così l'intero flusso
- * dell'app — scan, attesa, capo pronto — è testabile e demo-abile offline.
+ * (una foto diventa "pronta" dopo qualche secondo) per testare polling e
+ * contratto. I suoi URI mock restano intenzionalmente non pubblicabili.
  */
 export class MockGarmentService implements GarmentService {
   /** Job completi, non solo scadenze: il mock rispetta lo stesso contratto del server. */
@@ -53,6 +53,7 @@ export class MockGarmentService implements GarmentService {
       garment: {
         ...garment,
         asset: null,
+        reconstructionArtifact: null,
         job: garment.job ?? createJob(garment.id, garment.createdAt),
       },
       readyAt: Date.now() + this.processingMs,
@@ -67,7 +68,7 @@ export class MockGarmentService implements GarmentService {
   ): Promise<PendingGarment> {
     throwIfAborted(options?.signal);
     const id = createId('g_');
-    // Nessuna inferenza nel mock: nome/slot dichiarano esplicitamente la demo.
+    // Nessuna inferenza nel mock: nome/slot dichiarano esplicitamente il test.
     const demoSlot = req.slot ?? 'top';
     const garment: PendingGarment = {
       id,
@@ -76,13 +77,15 @@ export class MockGarmentService implements GarmentService {
       status: 'processing',
       photoUri: req.photoUri,
       modelUri: null,
+      assetPreview: null,
       colors: [],
       tags: ['demo-offline'],
       createdAt: new Date().toISOString(),
       job: createJob(id),
       asset: null,
+      reconstructionArtifact: null,
     };
-    // Scelta deterministica: test, screenshot e demo non cambiano a ogni poll.
+    // Scelta deterministica: i test non cambiano a ogni poll.
     this.jobs.set(id, {
       garment,
       readyAt: Date.now() + this.processingMs,
@@ -114,6 +117,13 @@ export class MockGarmentService implements GarmentService {
       ...job.garment,
       status: ready ? 'ready' : 'processing',
       modelUri: asset?.lods.find((lod) => lod.level === asset.defaultLod)?.uri ?? null,
+      assetPreview: asset
+        ? {
+            thumbnailUri: asset.preview.thumbnailUri,
+            turntablePosterUri: asset.preview.turntablePosterUri,
+            transparentBackground: asset.preview.transparentBackground,
+          }
+        : null,
       colors: ready ? [...job.colors] : [],
       job: ready
         ? {
@@ -125,6 +135,7 @@ export class MockGarmentService implements GarmentService {
           }
         : { ...job.garment.job, stage: 'reconstructing', progress: 0.45, updatedAt: new Date().toISOString() },
       asset,
+      reconstructionArtifact: null,
     };
   }
 }

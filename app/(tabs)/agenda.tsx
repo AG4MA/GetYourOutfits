@@ -9,6 +9,7 @@ import { Screen } from '@/components/Screen';
 import type { Outfit, OutfitPlan } from '@/domain/types';
 import { wornGarments } from '@/features/outfits/helpers';
 import { OutfitPreview } from '@/features/outfits/OutfitPreview';
+import { OutfitRouteHeader } from '@/features/outfits/OutfitRouteHeader';
 import { useAppStore } from '@/store';
 import { useTheme } from '@/theme/ThemeProvider';
 import { dateAtLocalNoon, isValidIsoDate } from '@/utils/date';
@@ -82,13 +83,12 @@ export default function AgendaScreen() {
           {
             backgroundColor: theme.colors.surfaceRaised,
             borderColor: theme.colors.line,
-            shadowColor: theme.colors.shadow,
-            opacity: unavailable ? 0.4 : past ? 0.66 : pressed ? 0.76 : 1,
+            opacity: unavailable ? 0.4 : past ? 0.7 : pressed ? 0.74 : 1,
             transform: [{ scale: pressed ? 0.992 : 1 }],
           },
         ]}
       >
-        <View style={[styles.date, { backgroundColor: past ? theme.colors.surfaceAlt : theme.colors.accentSoft }]}>
+        <View style={[styles.date, { borderRightColor: theme.colors.line }]}>
           <Text style={[styles.day, { color: past ? theme.colors.textMuted : theme.colors.accent }]}>{day}</Text>
           <Text style={[styles.month, { color: past ? theme.colors.textMuted : theme.colors.accent }]}>{month}</Text>
         </View>
@@ -114,14 +114,16 @@ export default function AgendaScreen() {
   };
 
   return (
-    <Screen
-      title="Agenda"
-      subtitle={
-        upcoming.length
-          ? `${upcoming.length} ${upcoming.length === 1 ? 'look in programma' : 'look in programma'}`
-          : 'I look che hai pianificato'
-      }
-    >
+    <Screen>
+      <OutfitRouteHeader
+        eyebrow="Planner"
+        title="Agenda"
+        subtitle={
+          upcoming.length
+            ? `${upcoming.length} ${upcoming.length === 1 ? 'look in programma' : 'look in programma'}`
+            : 'I look che hai pianificato'
+        }
+      />
       {planned.length === 0 ? (
         <EmptyState
           title="Niente in programma"
@@ -134,7 +136,10 @@ export default function AgendaScreen() {
             <View style={styles.section}>
               <View style={styles.sectionHeader}>
                 <Text style={[styles.sectionTitle, { color: theme.colors.text }]}>Prossimi</Text>
-                <Text style={[styles.sectionCount, { color: theme.colors.textSubtle }]}>{upcoming.length}</Text>
+                <View style={[styles.sectionLine, { backgroundColor: theme.colors.line }]} />
+                <Text style={[styles.sectionCount, { color: theme.colors.textSubtle }]}>
+                  {upcoming.length}
+                </Text>
               </View>
               {upcoming.map((outfit) => renderCard(outfit, false))}
             </View>
@@ -144,7 +149,10 @@ export default function AgendaScreen() {
             <View style={styles.section}>
               <View style={styles.sectionHeader}>
                 <Text style={[styles.sectionTitle, { color: theme.colors.text }]}>Cronologia</Text>
-                <Text style={[styles.sectionCount, { color: theme.colors.textSubtle }]}>{history.length}</Text>
+                <View style={[styles.sectionLine, { backgroundColor: theme.colors.line }]} />
+                <Text style={[styles.sectionCount, { color: theme.colors.textSubtle }]}>
+                  {history.length}
+                </Text>
               </View>
               {history.map((outfit) => renderCard(outfit, true))}
             </View>
@@ -156,31 +164,39 @@ export default function AgendaScreen() {
 }
 
 const styles = StyleSheet.create({
-  content: { paddingHorizontal: 20, paddingTop: 4, paddingBottom: 38, gap: 18 },
-  section: { gap: 10 },
-  sectionHeader: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' },
-  sectionTitle: { fontSize: 18, fontWeight: '800', letterSpacing: -0.35 },
-  sectionCount: { fontSize: 10, fontWeight: '800' },
+  content: { paddingHorizontal: 16, paddingTop: 2, paddingBottom: 28, gap: 18 },
+  section: { gap: 7 },
+  sectionHeader: { minHeight: 28, flexDirection: 'row', alignItems: 'center', gap: 9 },
+  sectionTitle: {
+    fontSize: 10,
+    fontWeight: '900',
+    textTransform: 'uppercase',
+    letterSpacing: 1.05,
+  },
+  sectionLine: { flex: 1, height: StyleSheet.hairlineWidth },
+  sectionCount: { fontSize: 9, fontWeight: '800', fontVariant: ['tabular-nums'] },
   card: {
-    minHeight: 88,
+    minHeight: 74,
     flexDirection: 'row',
     alignItems: 'center',
-    gap: 11,
+    gap: 8,
     borderWidth: 1,
-    borderRadius: 22,
-    padding: 10,
-    shadowOpacity: 0.06,
-    shadowRadius: 12,
-    shadowOffset: { width: 0, height: 6 },
-    elevation: 2,
+    borderRadius: 15,
+    padding: 8,
   },
-  date: { width: 52, height: 62, borderRadius: 17, alignItems: 'center', justifyContent: 'center' },
-  day: { fontSize: 21, fontWeight: '800', letterSpacing: -0.5, fontVariant: ['tabular-nums'] },
+  date: {
+    width: 43,
+    height: 50,
+    alignItems: 'center',
+    justifyContent: 'center',
+    borderRightWidth: StyleSheet.hairlineWidth,
+  },
+  day: { fontSize: 19, fontWeight: '800', letterSpacing: -0.5, fontVariant: ['tabular-nums'] },
   month: { fontSize: 8, fontWeight: '900', textTransform: 'uppercase', letterSpacing: 1 },
   body: { flex: 1, minWidth: 0 },
   schedule: { fontSize: 8, fontWeight: '900', textTransform: 'uppercase', letterSpacing: 0.8, marginBottom: 3 },
-  event: { fontSize: 14, fontWeight: '800', letterSpacing: -0.2 },
-  sub: { fontSize: 10, marginTop: 2 },
-  preview: { width: 54, height: 66 },
-  openIcon: { width: 28, height: 28, borderRadius: 10, alignItems: 'center', justifyContent: 'center' },
+  event: { fontSize: 13, fontWeight: '800', letterSpacing: -0.15 },
+  sub: { fontSize: 9, marginTop: 2 },
+  preview: { width: 46, height: 56 },
+  openIcon: { width: 26, height: 26, borderRadius: 9, alignItems: 'center', justifyContent: 'center' },
 });

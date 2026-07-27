@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef } from 'react';
 
 import {
   garmentService,
@@ -10,25 +10,27 @@ import { ApiError } from '@/services/http';
 import { useAppStore } from '@/store';
 
 import { failedGarmentSnapshot } from './jobState';
-
-const POLL_INTERVAL_MS = 1500;
-const MAX_POLLS = 240; // fino a ~6 minuti per job GPU lenti
-const MAX_CONSECUTIVE_ERRORS = 5;
-const MAX_RETRY_DELAY_MS = 15_000;
+import {
+  hasJobPollingWindowElapsed,
+  resolveNetworkRetryDelay,
+  resolveServerPollDelay,
+} from './pollingPolicy';
 
 /**
- * Orchestrazione della scansione: inserisce subito il capo in armadio come
- * 'processing' (UI ottimistica), poi fa polling sul backend finché non è
- * 'ready' o 'failed', aggiornando lo store. Il grosso del lavoro (foto -> 3D)
- * avviene sul server; qui gestiamo solo stato e attesa.
+ * Orchestrazione della scansione: conserva il capo in uno store draft
+ * persistito mentre fa polling sul backend. Soltanto la conferma della review
+ * lo promuove nell'armadio; i job ripartono dopo la reidratazione. Il grosso
+ * del lavoro (foto -> 3D) avviene sul server.
  */
 export function useGarmentScanner() {
-  const addGarment = useAppStore((s) => s.addGarment);
-  const patchGarment = useAppStore((s) => s.patchGarment);
+  const garmentDrafts = useAppStore((s) => s.garmentDrafts);
+  const upsertGarmentDraft = useAppStore((s) => s.upsertGarmentDraft);
+  const updateGarmentDraft = useAppStore((s) => s.updateGarmentDraft);
+  const removeGarmentDraft = useAppStore((s) => s.removeGarmentDraft);
   const processingIds = useAppStore((s) =>
-    s.garments
-      .filter((garment) => garment.status === 'processing')
-      .map((garment) => garment.id)
+    s.garmentDrafts
+      .filter((draft) => draft.garment.status === 'processing')
+      .map((draft) => draft.garment.id)
       .sort()
       .join('\u0000'),
   );
@@ -37,8 +39,13 @@ export function useGarmentScanner() {
   const scanControllers = useRef(new Set<AbortController>());
   const active = useRef(new Set<string>());
   const mounted = useRef(true);
-  /** Snapshot ricco del job per processing/reveal; lo store resta domain-only. */
-  const [jobs, setJobs] = useState<Record<string, DigitalGarment>>({});
+  const jobs = useMemo(
+    () =>
+      Object.fromEntries(
+        garmentDrafts.map((draft) => [draft.garment.id, draft.garment]),
+      ) as Record<string, DigitalGarment>,
+    [garmentDrafts],
+  );
 
   const stop = useCallback((id: string) => {
     const timer = timers.current.get(id);
@@ -52,81 +59,74 @@ export function useGarmentScanner() {
   const startPolling = useCallback(
     (garmentId: string, immediate = false) => {
       if (active.current.has(garmentId)) return;
-      const persisted = useAppStore
+      const draft = useAppStore
         .getState()
-        .garments.find((garment) => garment.id === garmentId);
-      if (persisted?.status === 'processing') {
-        garmentService.resume?.(persisted as PendingGarment);
-      }
+        .garmentDrafts.find((item) => item.garment.id === garmentId);
+      if (!draft || draft.garment.status !== 'processing') return;
+      garmentService.resume?.(draft.garment as PendingGarment);
       active.current.add(garmentId);
 
-      let polls = 0;
+      const pollingStartedAtMs = Date.now();
       let consecutiveErrors = 0;
       const updateLocalFailure = (
         message: string,
         code: 'internal_error' | 'worker_timeout' = 'internal_error',
       ) => {
-        setJobs((current) => {
-          const existing = current[garmentId];
-          return existing
-            ? { ...current, [garmentId]: failedGarmentSnapshot(existing, message, code) }
-            : current;
-        });
+        const current = useAppStore
+          .getState()
+          .garmentDrafts.find((item) => item.garment.id === garmentId)?.garment;
+        if (current) {
+          updateGarmentDraft(garmentId, failedGarmentSnapshot(current, message, code));
+        }
       };
       const tick = async () => {
         if (!mounted.current) return;
-        polls += 1;
         const controller = new AbortController();
         pollControllers.current.set(garmentId, controller);
-        let nextDelay = POLL_INTERVAL_MS;
+        let nextDelay = resolveServerPollDelay(null);
         try {
           const updated = await garmentService.poll(garmentId, {
             signal: controller.signal,
           });
           if (!mounted.current) return;
-          setJobs((current) => ({ ...current, [garmentId]: updated }));
+          updateGarmentDraft(garmentId, updated);
           consecutiveErrors = 0;
           if (updated.status === 'ready') {
-            patchGarment(garmentId, {
-              status: 'ready',
-              name: updated.name,
-              slot: updated.slot,
-              modelUri: updated.modelUri,
-              colors: updated.colors,
-              ...(updated.tags ? { tags: updated.tags } : {}),
-            });
             stop(garmentId);
             return;
           }
-          if (updated.status === 'failed' || polls >= MAX_POLLS) {
-            if (updated.status !== 'failed') {
-              updateLocalFailure(
-                'Il servizio non ha completato il job entro il tempo massimo.',
-                'worker_timeout',
-              );
-            }
-            patchGarment(garmentId, { status: 'failed' });
+          if (updated.status === 'failed') {
             stop(garmentId);
             return;
           }
+          if (
+            hasJobPollingWindowElapsed(
+              updated.job.createdAt,
+              pollingStartedAtMs,
+            )
+          ) {
+            updateLocalFailure(
+              'Il servizio non ha completato il job entro un\'ora.',
+              'worker_timeout',
+            );
+            stop(garmentId);
+            return;
+          }
+          nextDelay = resolveServerPollDelay(updated.job.retryAfterMs);
         } catch (error) {
           if (!mounted.current || controller.signal.aborted) return;
           consecutiveErrors += 1;
           const permanentApiError = error instanceof ApiError && !error.retryable;
-          if (permanentApiError || consecutiveErrors >= MAX_CONSECUTIVE_ERRORS) {
+          if (permanentApiError) {
             updateLocalFailure(
               error instanceof Error ? error.message : 'Polling del job non riuscito.',
-              permanentApiError ? 'internal_error' : 'worker_timeout',
+              'internal_error',
             );
-            patchGarment(garmentId, { status: 'failed' });
             stop(garmentId);
             return;
           }
-          // Backoff sui soli errori di rete; un job sano resta sul ritmo normale.
-          nextDelay = Math.min(
-            POLL_INTERVAL_MS * 2 ** (consecutiveErrors - 1),
-            MAX_RETRY_DELAY_MS,
-          );
+          // Gli errori di rete non trasformano mai un job GPU sano in failed.
+          nextDelay = resolveNetworkRetryDelay(consecutiveErrors);
         } finally {
           if (pollControllers.current.get(garmentId) === controller) {
             pollControllers.current.delete(garmentId);
@@ -140,14 +140,17 @@ export function useGarmentScanner() {
 
       timers.current.set(
         garmentId,
-        setTimeout(tick, immediate ? 0 : POLL_INTERVAL_MS),
+        setTimeout(
+          tick,
+          immediate ? 0 : resolveServerPollDelay(draft.garment.job.retryAfterMs),
+        ),
       );
     },
-    [patchGarment, stop],
+    [stop, updateGarmentDraft],
   );
 
   const scan = useCallback(
-    async (input: ScanRequest) => {
+    async (input: ScanRequest, replacementTargetId: string | null = null) => {
       const controller = new AbortController();
       scanControllers.current.add(controller);
       try {
@@ -155,23 +158,26 @@ export function useGarmentScanner() {
           signal: controller.signal,
         });
         if (!mounted.current) throw new Error('Scanner non più attivo');
-        addGarment(pending);
-        setJobs((current) => ({ ...current, [pending.id]: pending }));
+        // Resta una bozza persistita fino alla conferma della schermata review.
+        // In questo modo Home, Studio e Armadio non possono usare un risultato
+        // che l'utente non ha ancora nominato e approvato.
+        upsertGarmentDraft({ garment: pending, replacementTargetId });
         startPolling(pending.id);
         return pending;
       } finally {
         scanControllers.current.delete(controller);
       }
     },
-    [addGarment, startPolling],
+    [startPolling, upsertGarmentDraft],
   );
 
-  const dismissJob = useCallback((garmentId: string) => {
-    setJobs((current) => {
-      const { [garmentId]: _removed, ...rest } = current;
-      return rest;
-    });
-  }, []);
+  const dismissJob = useCallback(
+    (garmentId: string) => {
+      stop(garmentId);
+      removeGarmentDraft(garmentId);
+    },
+    [removeGarmentDraft, stop],
+  );
 
   useEffect(() => {
     const currentTimers = timers.current;

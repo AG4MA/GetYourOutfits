@@ -11,6 +11,7 @@ import type { Outfit } from '@/domain/types';
 import { wornGarments } from '@/features/outfits/helpers';
 import { OutfitCard } from '@/features/outfits/OutfitCard';
 import { OutfitFormModal } from '@/features/outfits/OutfitFormModal';
+import { OutfitRouteHeader } from '@/features/outfits/OutfitRouteHeader';
 import { useAppStore } from '@/store';
 import { useTheme } from '@/theme/ThemeProvider';
 
@@ -46,10 +47,12 @@ export default function OutfitsScreen() {
   };
 
   return (
-    <Screen
-      title="Look"
-      subtitle={`${outfits.length} ${outfits.length === 1 ? 'look salvato' : 'look salvati'}`}
-    >
+    <Screen>
+      <OutfitRouteHeader
+        eyebrow="Lookbook"
+        title="Look"
+        subtitle={`${outfits.length} ${outfits.length === 1 ? 'look salvato' : 'look salvati'}`}
+      />
       {outfits.length === 0 ? (
         <View style={styles.emptyWrap}>
           <EmptyState
@@ -67,33 +70,32 @@ export default function OutfitsScreen() {
         </View>
       ) : (
         <ScrollView contentContainerStyle={styles.content} showsVerticalScrollIndicator={false}>
-          <View
-            style={[
+          <Pressable
+            accessibilityRole="button"
+            accessibilityLabel="Apri Agenda look"
+            onPress={() => router.navigate('/agenda')}
+            style={({ pressed }) => [
               styles.summary,
-              { backgroundColor: theme.colors.surface, borderColor: theme.colors.line },
+              {
+                backgroundColor: theme.colors.surface,
+                borderColor: theme.colors.line,
+                opacity: pressed ? 0.72 : 1,
+              },
             ]}
           >
             <View style={[styles.summaryIcon, { backgroundColor: theme.colors.accentSoft }]}>
-              <Ionicons name="albums-outline" size={19} color={theme.colors.accent} />
+              <Ionicons name="calendar-clear-outline" size={16} color={theme.colors.accent} />
             </View>
             <View style={styles.summaryCopy}>
-              <Text style={[styles.summaryTitle, { color: theme.colors.text }]}>Collezione personale</Text>
+              <Text style={[styles.summaryTitle, { color: theme.colors.text }]}>Agenda look</Text>
               <Text style={[styles.summaryText, { color: theme.colors.textMuted }]}>
                 {plannedCount
                   ? `${plannedCount} ${plannedCount === 1 ? 'look pianificato' : 'look pianificati'}`
-                  : 'Nessun look ancora in agenda'}
+                  : 'Nessun look pianificato'}
               </Text>
             </View>
-            <Pressable
-              accessibilityRole="button"
-              accessibilityLabel="Apri Agenda"
-              onPress={() => router.navigate('/agenda')}
-              style={({ pressed }) => [styles.agendaLink, { opacity: pressed ? 0.6 : 1 }]}
-            >
-              <Text style={[styles.agendaLinkText, { color: theme.colors.accent }]}>Agenda</Text>
-              <Ionicons name="arrow-forward" size={14} color={theme.colors.accent} />
-            </Pressable>
-          </View>
+            <Ionicons name="chevron-forward" size={17} color={theme.colors.textSubtle} />
+          </Pressable>
           {outfits.map((o) => (
             <OutfitCard
               key={o.id}
@@ -127,23 +129,21 @@ export default function OutfitsScreen() {
 }
 
 const styles = StyleSheet.create({
-  content: { paddingHorizontal: 20, paddingTop: 4, paddingBottom: 38 },
+  content: { paddingHorizontal: 16, paddingTop: 2, paddingBottom: 28 },
   emptyWrap: { flex: 1, paddingBottom: 28 },
   emptyAction: { paddingHorizontal: 20 },
   summary: {
-    minHeight: 72,
+    minHeight: 52,
     flexDirection: 'row',
     alignItems: 'center',
-    gap: 11,
-    paddingHorizontal: 13,
+    gap: 10,
+    paddingHorizontal: 10,
     borderWidth: 1,
-    borderRadius: 20,
-    marginBottom: 14,
+    borderRadius: 14,
+    marginBottom: 10,
   },
-  summaryIcon: { width: 40, height: 40, borderRadius: 13, alignItems: 'center', justifyContent: 'center' },
+  summaryIcon: { width: 32, height: 32, borderRadius: 10, alignItems: 'center', justifyContent: 'center' },
   summaryCopy: { flex: 1, minWidth: 0 },
-  summaryTitle: { fontSize: 13, fontWeight: '800' },
-  summaryText: { fontSize: 10, marginTop: 2 },
-  agendaLink: { flexDirection: 'row', alignItems: 'center', gap: 3, paddingVertical: 8 },
-  agendaLinkText: { fontSize: 10, fontWeight: '800' },
+  summaryTitle: { fontSize: 12, fontWeight: '800' },
+  summaryText: { fontSize: 9, marginTop: 1 },
 });
