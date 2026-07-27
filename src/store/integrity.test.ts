@@ -18,6 +18,7 @@ const top: Garment = {
   photoUri: 'file://top.jpg',
   modelUri: null,
   colors: ['#ffffff'],
+  tags: ['cotone', 'bianco'],
   createdAt: '2026-07-27T12:00:00.000Z',
 };
 

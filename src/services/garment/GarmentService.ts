@@ -8,9 +8,14 @@ import type {
 
 /** Input dello scan: la foto scattata + eventuale slot suggerito dall'utente. */
 export interface ScanRequest {
+  /** Poster/front frame usato anche dall'armadio mentre il GLB viene prodotto. */
   photoUri: string;
-  name: string;
-  slot: WardrobeSlot;
+  /** Clip orbitale originale: non viene sostituito dal poster durante l'upload. */
+  sourceVideoUri?: string;
+  sourceVideoMimeType?: string;
+  /** Hint facoltativi. Nel nuovo flusso non vengono imposti prima dell'acquisizione. */
+  name?: string;
+  slot?: WardrobeSlot;
   /** Più viste reali aumentano fedeltà e texture coverage rispetto al single-image. */
   additionalPhotos?: GarmentAdditionalPhoto[];
   captureMode?: GarmentCaptureMode;

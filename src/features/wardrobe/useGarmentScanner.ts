@@ -1,9 +1,15 @@
-import { useCallback, useEffect, useRef } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 
-import type { WardrobeSlot } from '@/domain/types';
-import { garmentService, type PendingGarment } from '@/services/garment';
+import {
+  garmentService,
+  type DigitalGarment,
+  type PendingGarment,
+  type ScanRequest,
+} from '@/services/garment';
 import { ApiError } from '@/services/http';
 import { useAppStore } from '@/store';
+
+import { failedGarmentSnapshot } from './jobState';
 
 const POLL_INTERVAL_MS = 1500;
 const MAX_POLLS = 240; // fino a ~6 minuti per job GPU lenti
@@ -31,6 +37,8 @@ export function useGarmentScanner() {
   const scanControllers = useRef(new Set<AbortController>());
   const active = useRef(new Set<string>());
   const mounted = useRef(true);
+  /** Snapshot ricco del job per processing/reveal; lo store resta domain-only. */
+  const [jobs, setJobs] = useState<Record<string, DigitalGarment>>({});
 
   const stop = useCallback((id: string) => {
     const timer = timers.current.get(id);
@@ -54,6 +62,17 @@ export function useGarmentScanner() {
 
       let polls = 0;
       let consecutiveErrors = 0;
+      const updateLocalFailure = (
+        message: string,
+        code: 'internal_error' | 'worker_timeout' = 'internal_error',
+      ) => {
+        setJobs((current) => {
+          const existing = current[garmentId];
+          return existing
+            ? { ...current, [garmentId]: failedGarmentSnapshot(existing, message, code) }
+            : current;
+        });
+      };
       const tick = async () => {
         if (!mounted.current) return;
         polls += 1;
@@ -65,17 +84,27 @@ export function useGarmentScanner() {
             signal: controller.signal,
           });
           if (!mounted.current) return;
+          setJobs((current) => ({ ...current, [garmentId]: updated }));
           consecutiveErrors = 0;
           if (updated.status === 'ready') {
             patchGarment(garmentId, {
               status: 'ready',
+              name: updated.name,
+              slot: updated.slot,
               modelUri: updated.modelUri,
               colors: updated.colors,
+              ...(updated.tags ? { tags: updated.tags } : {}),
             });
             stop(garmentId);
             return;
           }
           if (updated.status === 'failed' || polls >= MAX_POLLS) {
+            if (updated.status !== 'failed') {
+              updateLocalFailure(
+                'Il servizio non ha completato il job entro il tempo massimo.',
+                'worker_timeout',
+              );
+            }
             patchGarment(garmentId, { status: 'failed' });
             stop(garmentId);
             return;
@@ -85,6 +114,10 @@ export function useGarmentScanner() {
           consecutiveErrors += 1;
           const permanentApiError = error instanceof ApiError && !error.retryable;
           if (permanentApiError || consecutiveErrors >= MAX_CONSECUTIVE_ERRORS) {
+            updateLocalFailure(
+              error instanceof Error ? error.message : 'Polling del job non riuscito.',
+              permanentApiError ? 'internal_error' : 'worker_timeout',
+            );
             patchGarment(garmentId, { status: 'failed' });
             stop(garmentId);
             return;
@@ -114,7 +147,7 @@ export function useGarmentScanner() {
   );
 
   const scan = useCallback(
-    async (input: { photoUri: string; name: string; slot: WardrobeSlot }) => {
+    async (input: ScanRequest) => {
       const controller = new AbortController();
       scanControllers.current.add(controller);
       try {
@@ -123,6 +156,7 @@ export function useGarmentScanner() {
         });
         if (!mounted.current) throw new Error('Scanner non più attivo');
         addGarment(pending);
+        setJobs((current) => ({ ...current, [pending.id]: pending }));
         startPolling(pending.id);
         return pending;
       } finally {
@@ -131,6 +165,13 @@ export function useGarmentScanner() {
     },
     [addGarment, startPolling],
   );
+
+  const dismissJob = useCallback((garmentId: string) => {
+    setJobs((current) => {
+      const { [garmentId]: _removed, ...rest } = current;
+      return rest;
+    });
+  }, []);
 
   useEffect(() => {
     const currentTimers = timers.current;
@@ -160,5 +201,5 @@ export function useGarmentScanner() {
     desiredIds.forEach((id) => startPolling(id, true));
   }, [processingIds, startPolling, stop]);
 
-  return { scan };
+  return { scan, jobs, dismissJob };
 }

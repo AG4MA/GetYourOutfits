@@ -93,6 +93,27 @@ describe('RemoteGarmentService', () => {
     );
   });
 
+  it('invia il video originale e non impone metadati prima della classificazione', async () => {
+    const fetchMock = jest
+      .spyOn(global, 'fetch')
+      .mockResolvedValue(response({ garment: processingGarment }, 202));
+
+    await new RemoteGarmentService().scan({
+      photoUri: 'file:///cache/poster.jpg',
+      sourceVideoUri: 'file:///cache/orbit.mp4',
+      sourceVideoMimeType: 'video/mp4',
+      captureMode: 'video_orbit',
+    });
+
+    const [, init] = fetchMock.mock.calls[0]!;
+    const body = init?.body as FormData;
+    expect(body.has('photo')).toBe(true);
+    expect(body.has('sourceVideo')).toBe(true);
+    expect(body.has('name')).toBe(false);
+    expect(body.has('slot')).toBe(false);
+    expect(body.get('captureMode')).toBe('video_orbit');
+  });
+
   it('valida poll, id e presenza del modello 3D', async () => {
     const asset = readyAsset();
     jest.spyOn(global, 'fetch').mockResolvedValue(

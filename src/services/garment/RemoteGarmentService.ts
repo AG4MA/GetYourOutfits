@@ -21,7 +21,8 @@ import type {
  * carica la foto e fa polling; tutto il carico sta sul server.
  *
  * Endpoint attesi (da implementare backend-side):
- *   POST /v1/garments/scan   multipart: photo, name, slot  -> { garment }
+ *   POST /v1/garments/scan   multipart: photo, sourceVideo?/photo_* -> { garment }
+ * Il backend restituisce name/slot/tags classificati; non sono prerequisiti UI.
  *   GET  /v1/garments/:id                                    -> { garment }
  */
 export class RemoteGarmentService implements GarmentService {
@@ -31,13 +32,27 @@ export class RemoteGarmentService implements GarmentService {
   ): Promise<PendingGarment> {
     const form = new FormData();
     const requestId = createId('scan_');
-    form.append('name', req.name);
-    form.append('slot', req.slot);
+    if (req.name?.trim()) form.append('name', req.name.trim());
+    if (req.slot) form.append('slot', req.slot);
     form.append('clientRequestId', requestId);
     form.append('assetProfile', GARMENT_ASSET_PROFILE);
     const captureMode = req.captureMode ?? (req.additionalPhotos?.length ? 'multi_view' : 'single_image_ai');
     form.append('captureMode', captureMode);
     await appendPhoto(form, 'photo', req.photoUri, options?.signal);
+    if (req.sourceVideoUri) {
+      const videoMimeType = resolveVideoMimeType(
+        req.sourceVideoUri,
+        req.sourceVideoMimeType,
+      );
+      await appendMedia(
+        form,
+        'sourceVideo',
+        req.sourceVideoUri,
+        videoMimeType === 'video/quicktime' ? 'garment-orbit.mov' : 'garment-orbit.mp4',
+        videoMimeType,
+        options?.signal,
+      );
+    }
     for (const photo of req.additionalPhotos ?? []) {
       await appendPhoto(form, `photo_${photo.view}`, photo.uri, options?.signal);
     }
@@ -84,6 +99,17 @@ async function appendPhoto(
   signal?: AbortSignal,
 ): Promise<void> {
   const fileName = photoFileName(uri);
+  return appendMedia(form, field, uri, fileName, photoMimeType(fileName), signal);
+}
+
+async function appendMedia(
+  form: FormData,
+  field: string,
+  uri: string,
+  fileName: string,
+  mimeType: string,
+  signal?: AbortSignal,
+): Promise<void> {
   if (Platform.OS === 'web') {
     let response: Response;
     try {
@@ -105,7 +131,7 @@ async function appendPhoto(
   form.append(field, {
     uri,
     name: fileName,
-    type: photoMimeType(fileName),
+    type: mimeType,
   } as unknown as Blob);
 }
 
@@ -125,6 +151,14 @@ function photoMimeType(fileName: string): string {
   if (/\.png$/i.test(fileName)) return 'image/png';
   if (/\.webp$/i.test(fileName)) return 'image/webp';
   return 'image/jpeg';
+}
+
+function resolveVideoMimeType(uri: string, declaredMimeType?: string): string {
+  const normalized = declaredMimeType?.split(';', 1)[0]?.trim().toLowerCase();
+  if (normalized === 'video/quicktime' || normalized === 'video/mp4') return normalized;
+
+  const path = uri.split(/[?#]/, 1)[0] ?? '';
+  return /\.mov$/i.test(path) ? 'video/quicktime' : 'video/mp4';
 }
 
 function contractError(message: string, body: unknown): ApiError {

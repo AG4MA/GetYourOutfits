@@ -1,5 +1,7 @@
 import type {
   Avatar,
+  AvatarAccessory,
+  AvatarFaceShape,
   Garment,
   GarmentStatus,
   HairStyle,
@@ -15,16 +17,17 @@ const SLOT_SET = new Set<string>(WARDROBE_SLOTS);
 const STATUS_SET = new Set<GarmentStatus>(['processing', 'ready', 'failed']);
 const HAIR_STYLE_SET = new Set<HairStyle>([
   'short',
-  'medium',
-  'long',
-  'curly',
-  'ponytail',
   'buzz',
 ]);
+const FACE_SHAPE_SET = new Set<AvatarFaceShape>(['oval', 'soft', 'defined', 'angular']);
+const AVATAR_ACCESSORY_SET = new Set<AvatarAccessory>(['none', 'glasses']);
 const FALLBACK_AVATAR: Avatar = {
   hairStyle: 'short',
   hairColor: '#3B2513',
   skinTone: '#E8B98F',
+  faceShape: 'oval',
+  eyeColor: '#4B3527',
+  accessory: 'glasses',
   heightCm: 175,
   weightKg: 70,
 };
@@ -63,6 +66,9 @@ function normalizeGarment(value: unknown): Garment | null {
     photoUri: value.photoUri,
     modelUri: value.modelUri,
     colors: value.colors,
+    ...(Array.isArray(value.tags) && value.tags.every((tag) => typeof tag === 'string')
+      ? { tags: value.tags }
+      : {}),
     createdAt: value.createdAt,
   };
 }
@@ -163,6 +169,20 @@ function normalizeAvatar(value: unknown): Avatar {
       typeof value.skinTone === 'string'
         ? value.skinTone
         : FALLBACK_AVATAR.skinTone,
+    faceShape:
+      typeof value.faceShape === 'string' &&
+      FACE_SHAPE_SET.has(value.faceShape as AvatarFaceShape)
+        ? (value.faceShape as AvatarFaceShape)
+        : FALLBACK_AVATAR.faceShape,
+    eyeColor:
+      typeof value.eyeColor === 'string'
+        ? value.eyeColor
+        : FALLBACK_AVATAR.eyeColor,
+    accessory:
+      typeof value.accessory === 'string' &&
+      AVATAR_ACCESSORY_SET.has(value.accessory as AvatarAccessory)
+        ? (value.accessory as AvatarAccessory)
+        : FALLBACK_AVATAR.accessory,
     heightCm:
       typeof value.heightCm === 'number' && Number.isFinite(value.heightCm)
         ? value.heightCm

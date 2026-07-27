@@ -22,6 +22,8 @@ export default function TabsLayout() {
     <Tabs
       screenOptions={({ route }) => ({
         headerShown: false,
+        tabBarHideOnKeyboard: true,
+        tabBarAllowFontScaling: false,
         tabBarActiveTintColor: theme.colors.accent,
         tabBarInactiveTintColor: theme.colors.textSubtle,
         tabBarActiveBackgroundColor: theme.colors.accentSoft,
@@ -57,7 +59,7 @@ export default function TabsLayout() {
       <Tabs.Screen name="index" options={{ title: 'Studio' }} />
       <Tabs.Screen name="wardrobe" options={{ title: 'Armadio' }} />
       <Tabs.Screen name="avatar" options={{ title: 'Avatar' }} />
-      <Tabs.Screen name="outfits" options={{ title: 'Outfit' }} />
+      <Tabs.Screen name="outfits" options={{ title: 'Look' }} />
       <Tabs.Screen name="agenda" options={{ title: 'Agenda' }} />
     </Tabs>
   );

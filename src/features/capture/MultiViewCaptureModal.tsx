@@ -15,9 +15,17 @@ import { useTheme } from '@/theme/ThemeProvider';
 import { CLOTHING_CAPTURE_VIEWS } from './types';
 import type {
   CaptureDiagnostics,
+  CaptureQualityIssue,
   ClothingCapturePhoto,
   ClothingCaptureSession,
 } from './types';
+
+function issueMessage(issue: CaptureQualityIssue, isMock: boolean): string {
+  if (isMock && issue.code === 'single_view_only') {
+    return 'Vista singola acquisita. In demo non verrà generata alcuna geometria.';
+  }
+  return issue.message;
+}
 
 const VIEW_COPY: Record<
   ClothingCapturePhoto['view'],
@@ -36,6 +44,7 @@ interface MultiViewCaptureModalProps {
   diagnostics: CaptureDiagnostics;
   acquiringView: ClothingCapturePhoto['view'] | null;
   submitting?: boolean;
+  isMock?: boolean;
   onAcquireView: (view: ClothingCapturePhoto['view']) => void;
   onRemoveView: (view: ClothingCapturePhoto['view']) => void;
   onCancel: () => void;
@@ -48,6 +57,7 @@ export function MultiViewCaptureModal({
   diagnostics,
   acquiringView,
   submitting = false,
+  isMock = false,
   onAcquireView,
   onRemoveView,
   onCancel,
@@ -69,9 +79,9 @@ export function MultiViewCaptureModal({
             <Ionicons name="close" size={22} color={theme.colors.text} />
           </Pressable>
           <View style={styles.headerCopy}>
-            <Text style={[styles.title, { color: theme.colors.text }]}>Foto del capo</Text>
+            <Text style={[styles.title, { color: theme.colors.text }]}>Acquisizione del capo</Text>
             <Text style={[styles.subtitle, { color: theme.colors.textMuted }]}>
-              Più angoli riducono le parti inventate dal modello 3D.
+              Foto multi-vista o un video orbitale. Nessuna categoria da scegliere ora.
             </Text>
           </View>
         </View>
@@ -122,6 +132,8 @@ export function MultiViewCaptureModal({
                         ? 'Preparo la foto…'
                         : hasError
                           ? 'Foto da sostituire'
+                          : view === 'front' && session.sourceVideo
+                            ? `Video orbitale · ${(session.sourceVideo.durationMs / 1000).toFixed(0)} s · poster verificato`
                           : photo
                             ? `${photo.width}×${photo.height}px · tocca per cambiare`
                             : copy.hint}
@@ -153,6 +165,15 @@ export function MultiViewCaptureModal({
             })}
           </View>
 
+          {isMock ? (
+            <View style={[styles.demoNotice, { borderColor: theme.colors.warning }]}>
+              <Ionicons name="information-circle-outline" size={18} color={theme.colors.warning} />
+              <Text style={[styles.issue, { color: theme.colors.text }]}>
+                Demo offline: foto e video vengono acquisiti davvero, ma senza backend GPU non viene ricostruito un modello.
+              </Text>
+            </View>
+          ) : null}
+
           <View
             style={[
               styles.diagnostics,
@@ -171,13 +192,17 @@ export function MultiViewCaptureModal({
             />
             <View style={styles.diagnosticCopy}>
               <Text style={[styles.diagnosticTitle, { color: theme.colors.text }]}>
-                {diagnostics.captureMode === 'multi_view'
+                {isMock
+                  ? 'Input verificato · pipeline demo offline'
+                  : diagnostics.captureMode === 'video_orbit'
+                  ? 'Video originale pronto per la ricostruzione orbitale'
+                  : diagnostics.captureMode === 'multi_view'
                   ? `${diagnostics.photoCount} viste · ricostruzione multi-view`
                   : 'Acquisizione a vista singola'}
               </Text>
               {[...diagnostics.errors, ...diagnostics.warnings].slice(0, 2).map((item) => (
                 <Text key={item.code} style={[styles.issue, { color: theme.colors.textMuted }]}>
-                  {item.message}
+                  {issueMessage(item, isMock)}
                 </Text>
               ))}
             </View>
@@ -186,7 +211,15 @@ export function MultiViewCaptureModal({
 
         <View style={[styles.footer, { backgroundColor: theme.colors.bg, borderColor: theme.colors.line }]}>
           <Button
-            label={diagnostics.captureMode === 'multi_view' ? 'Continua con queste foto' : 'Continua con una foto'}
+            label={
+              isMock
+                ? 'Apri pipeline demo'
+                : diagnostics.captureMode === 'video_orbit'
+                ? 'Digitalizza dal video'
+                : diagnostics.captureMode === 'multi_view'
+                  ? 'Digitalizza queste viste'
+                  : 'Digitalizza questa foto'
+            }
             icon="arrow-forward"
             disabled={!diagnostics.valid || acquiringView != null}
             loading={submitting}
@@ -217,6 +250,7 @@ const styles = StyleSheet.create({
   rowHint: { fontSize: 10, lineHeight: 15, marginTop: 3 },
   rowAction: { padding: 5 },
   diagnostics: { marginTop: 16, borderWidth: 1, borderRadius: 17, padding: 14, flexDirection: 'row', gap: 11 },
+  demoNotice: { marginTop: 16, borderWidth: 1, borderRadius: 17, padding: 13, flexDirection: 'row', gap: 9, alignItems: 'center' },
   diagnosticCopy: { flex: 1 },
   diagnosticTitle: { fontSize: 12, fontWeight: '700', marginBottom: 3 },
   issue: { fontSize: 10, lineHeight: 15 },

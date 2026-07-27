@@ -6,8 +6,8 @@ pianificare per un giorno/evento.
 
 La preview mobile è allineata a **Expo Go / SDK 54**.
 
-Flusso: **fotografi un capo → l'app lo digitalizza (foto → 3D, lato backend) →
-lo aggiungi all'armadio → vesti l'omino → salvi / condividi / metti in agenda.**
+Flusso: **fotografi o filmi un capo → l'app lo digitalizza (media → 3D, lato backend) →
+lo aggiungi all'armadio → vesti l'avatar → salvi / condividi / metti in agenda.**
 
 ## Avvio
 
@@ -32,12 +32,12 @@ end-to-end senza backend né GPU, con un armadio di capi campione. Copia
 
 ## I cinque fronti del prodotto
 
-1. **Foto → capo digitale** — scatto o galleria, ridimensionamento, copia
-   persistente, asset indossabile immediato e pipeline asincrona verso il 3D.
+1. **Foto/video → capo digitale** — fotocamera o galleria, quality gate,
+   classificazione automatica remota, pipeline asincrona e reveal GLB ruotabile.
 2. **Dressing room** — una stanza mobile-first in cui comporre il look e vedere
    subito lo stato degli slot.
-3. **Avatar** — modello full-body GLB, rotazione 360°, zoom e proporzioni
-   personalizzabili; rendering coerente dei layer dal capo interno a quello esterno.
+3. **Avatar** — editor manuale, modello full-body GLB locale, idle, rotazione
+   360°, zoom e proporzioni personalizzabili; nessun flusso selfie.
 4. **Swap** — un capo per slot: toccarne un altro della stessa categoria lo
    sostituisce, ritoccarlo lo rimuove.
 5. **Salvataggio** — armadio, avatar, look corrente, outfit completi e agenda
@@ -57,7 +57,7 @@ src/
   components/            Primitive UI riutilizzabili (Button, Chip, …)
   features/
     avatar/              Scena Three.js, avatar GLB, stanza, specchio e capi
-    capture/             Sessione foto multi-view + quality gate locale
+    capture/             Sessione foto/video multi-view + quality gate e reveal GLB
     wardrobe/            Scan capo, griglia, card
     outfits/             Card outfit, form salva/pianifica
   services/
@@ -90,25 +90,30 @@ richiede di toccare nessuna schermata.
 
 **Endpoint backend attesi** (il client è già collegato; il servizio GPU va distribuito separatamente):
 ```
-POST /v1/garments/scan   multipart(photo,photo_back,...,name,slot) -> { garment }
+POST /v1/garments/scan   multipart(photo,sourceVideo?,photo_back,...) -> { garment }
 GET  /v1/garments/:id                                  -> { garment }
 ```
+
+`name` e `slot` sono hint facoltativi: il servizio remoto deve riconoscere il
+tipo di capo e restituire nome, categoria, tag, texture e manifest 3D validato.
 
 ## Stato del prodotto
 
 - ✅ Prodotto mobile completo e navigabile: Studio 3D, armadio, avatar, composizione, salvataggio,
   condivisione testuale, pianificazione e agenda.
-- ✅ Foto ridimensionate e conservate nello storage persistente dell'app;
+- ✅ Foto ridimensionate senza violare il quality gate, video orbitali inviati
+  in originale e foto conservate nello storage persistente dell'app;
   scansioni sospese riprese alla riapertura e ritentabili in caso di errore.
 - ✅ Modalità mock end-to-end, client remoto multipart pronto, tema chiaro/scuro,
   dominio tipizzato, lint e test automatici.
-- ✅ Renderer OpenGL/Three.js compatibile con Expo Go 54: avatar full-body GLB,
-  rotazione, zoom, luci, ombre, armadio 3D e specchio sincronizzato.
+- ✅ Renderer OpenGL/Three.js compatibile con Expo Go 54: avatar full-body GLB
+  locale, idle, rotazione, zoom, luci, ombre, armadio 3D e specchio sincronizzato.
 - ✅ Build Expo Go e web, senza dipendenze native esterne a Expo Go.
 
-L'app usa un avatar GLB remoto con fallback procedurale offline. La ricostruzione
-ad alta fedeltà dei capi fotografati richiede il backend GPU indicato sopra; la
-modalità mock valida il flusso ma non finge di produrre una mesh fotorealistica.
+L'avatar primario è un GLB locale e non viene sostituito da un corpo procedurale.
+La ricostruzione fedele dei capi fotografati richiede il backend GPU indicato
+sopra; la modalità mock è marcata `DEMO`, usa soltanto proxy dichiarati e non
+finge di aver prodotto geometria o texture dalla foto.
 La condivisione invia oggi la descrizione del look, non un'immagine renderizzata.
 
 ## Prototipo

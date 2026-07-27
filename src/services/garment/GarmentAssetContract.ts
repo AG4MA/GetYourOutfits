@@ -52,7 +52,7 @@ export const GARMENT_JOB_STAGES = [
 
 export type GarmentJobStage = (typeof GARMENT_JOB_STAGES)[number];
 export type GarmentCaptureView = 'front' | 'back' | 'left' | 'right' | 'detail';
-export type GarmentCaptureMode = 'single_image_ai' | 'multi_view';
+export type GarmentCaptureMode = 'single_image_ai' | 'multi_view' | 'video_orbit';
 export type GarmentLodLevel = 0 | 1 | 2;
 
 export interface GarmentAdditionalPhoto {
@@ -192,6 +192,12 @@ function parseDigitalGarment(value: unknown): DigitalGarment {
   if (!Array.isArray(value.colors) || !value.colors.every(isNonEmptyString)) {
     throw contractError('Colors garment non valido', value);
   }
+  if (
+    value.tags != null &&
+    (!Array.isArray(value.tags) || !value.tags.every(isNonEmptyString))
+  ) {
+    throw contractError('Tags garment non validi', value);
+  }
   if (value.modelUri !== null && !isNonEmptyString(value.modelUri)) {
     throw contractError('Model URI garment non valido', value);
   }
@@ -208,6 +214,7 @@ function parseDigitalGarment(value: unknown): DigitalGarment {
     photoUri,
     modelUri: value.modelUri,
     colors: [...value.colors],
+    ...(Array.isArray(value.tags) ? { tags: [...value.tags] as string[] } : {}),
     createdAt,
     job,
     asset,
@@ -452,7 +459,14 @@ function parseValidation(value: unknown, body: unknown): GarmentAssetManifest['v
 }
 
 function parseQuality(value: unknown, body: unknown): GarmentAssetManifest['quality'] {
-  if (!isRecord(value) || (value.captureMode !== 'single_image_ai' && value.captureMode !== 'multi_view')) {
+  if (
+    !isRecord(value) ||
+    (
+      value.captureMode !== 'single_image_ai' &&
+      value.captureMode !== 'multi_view' &&
+      value.captureMode !== 'video_orbit'
+    )
+  ) {
     throw contractError('Quality/capture mode non valido', body);
   }
   const geometryConfidence = finiteNumber(value.geometryConfidence, 'quality.geometryConfidence', body);

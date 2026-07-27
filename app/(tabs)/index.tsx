@@ -1,4 +1,5 @@
 import { Ionicons } from '@expo/vector-icons';
+import * as Haptics from 'expo-haptics';
 import { Image } from 'expo-image';
 import { useRouter } from 'expo-router';
 import { useMemo, useState } from 'react';
@@ -9,6 +10,7 @@ import { Chip } from '@/components/Chip';
 import { Screen } from '@/components/Screen';
 import { SLOT_LABEL } from '@/domain/labels';
 import { WARDROBE_SLOTS, type Garment, type WardrobeSlot } from '@/domain/types';
+import type { AvatarEnvironment } from '@/features/avatar/Avatar3D';
 import { DressingRoom } from '@/features/avatar/DressingRoom';
 import { hasAnyWorn, wornGarments } from '@/features/outfits/helpers';
 import { OutfitFormModal } from '@/features/outfits/OutfitFormModal';
@@ -17,6 +19,16 @@ import { useTheme } from '@/theme/ThemeProvider';
 import { isColorPhoto } from '@/utils/photo';
 
 type Filter = 'all' | WardrobeSlot;
+
+const ENVIRONMENTS: readonly {
+  key: AvatarEnvironment;
+  label: string;
+  icon: keyof typeof Ionicons.glyphMap;
+}[] = [
+  { key: 'atelier', label: 'Atelier', icon: 'sunny-outline' },
+  { key: 'loft', label: 'Loft', icon: 'business-outline' },
+  { key: 'night', label: 'Night', icon: 'moon-outline' },
+];
 
 function GarmentImage({ garment, style }: { garment: Garment; style: object }) {
   return isColorPhoto(garment.photoUri) ? (
@@ -39,6 +51,8 @@ export default function HomeScreen() {
 
   const [filter, setFilter] = useState<Filter>('all');
   const [saveVisible, setSaveVisible] = useState(false);
+  const [environment, setEnvironment] = useState<AvatarEnvironment>('atelier');
+  const [savedNotice, setSavedNotice] = useState<string | null>(null);
 
   const wornList = wornGarments(worn, resolve);
   const visibleGarments = useMemo(
@@ -53,9 +67,24 @@ export default function HomeScreen() {
       Alert.alert('Il look è ancora vuoto', 'Scegli almeno un capo dal cambio rapido.');
       return;
     }
-    await Share.share({
-      message: `Il mio look su Get Your Outfit: ${wornList.map((garment) => garment.name).join(', ')}`,
-    }).catch(() => undefined);
+    try {
+      await Share.share({
+        message: `Il mio look su Get Your Outfit: ${wornList.map((garment) => garment.name).join(', ')}`,
+      });
+    } catch {
+      Alert.alert('Condivisione non riuscita', 'Riprova tra qualche istante.');
+    }
+  };
+
+  const changeEnvironment = (nextEnvironment: AvatarEnvironment) => {
+    setEnvironment(nextEnvironment);
+    void Haptics.selectionAsync().catch(() => undefined);
+  };
+
+  const toggleGarment = (garment: Garment) => {
+    toggleWear(garment.slot, garment.id);
+    setSavedNotice(null);
+    void Haptics.selectionAsync().catch(() => undefined);
   };
 
   const filters: { key: Filter; label: string }[] = [
@@ -74,6 +103,7 @@ export default function HomeScreen() {
             idPrefix="home-studio"
             variant="compact"
             interactive
+            environment={environment}
             wardrobeGarments={garments}
           />
         </View>
@@ -81,12 +111,42 @@ export default function HomeScreen() {
         <View style={styles.sceneMeta}>
           <View style={styles.sceneName}>
             <View style={[styles.liveDot, { backgroundColor: theme.colors.success }]} />
-            <Text style={[styles.sceneText, { color: theme.colors.textMuted }]}>Studio personale · Ambiente 01</Text>
+            <Text style={[styles.sceneText, { color: theme.colors.textMuted }]}>Studio 3D · Avatar interattivo</Text>
           </View>
-          <View style={styles.sceneDots}>
-            <View style={[styles.sceneDotActive, { backgroundColor: theme.colors.accent }]} />
-            <View style={[styles.sceneDot, { backgroundColor: theme.colors.line }]} />
-            <View style={[styles.sceneDot, { backgroundColor: theme.colors.line }]} />
+          <View style={styles.environmentSwitch}>
+            {ENVIRONMENTS.map((item) => {
+              const selected = item.key === environment;
+              return (
+                <Pressable
+                  key={item.key}
+                  accessibilityRole="button"
+                  accessibilityState={{ selected }}
+                  accessibilityLabel={`Ambiente ${item.label}`}
+                  onPress={() => changeEnvironment(item.key)}
+                  style={({ pressed }) => [
+                    styles.environmentButton,
+                    {
+                      backgroundColor: selected ? theme.colors.accent : theme.colors.surfaceAlt,
+                      opacity: pressed ? 0.72 : 1,
+                    },
+                  ]}
+                >
+                  <Ionicons
+                    name={item.icon}
+                    size={12}
+                    color={selected ? theme.colors.accentInk : theme.colors.textMuted}
+                  />
+                  <Text
+                    style={[
+                      styles.environmentLabel,
+                      { color: selected ? theme.colors.accentInk : theme.colors.textMuted },
+                    ]}
+                  >
+                    {item.label}
+                  </Text>
+                </Pressable>
+              );
+            })}
           </View>
         </View>
 
@@ -130,6 +190,31 @@ export default function HomeScreen() {
           </View>
         </View>
 
+        {savedNotice ? (
+          <Pressable
+            accessibilityRole="button"
+            accessibilityLabel={`Apri il look ${savedNotice}`}
+            onPress={() => router.navigate('/outfits')}
+            style={({ pressed }) => [
+              styles.savedNotice,
+              {
+                backgroundColor: theme.colors.accentSoft,
+                borderColor: theme.colors.accent,
+                opacity: pressed ? 0.72 : 1,
+              },
+            ]}
+          >
+            <View style={[styles.savedIcon, { backgroundColor: theme.colors.accent }]}>
+              <Ionicons name="checkmark" size={14} color={theme.colors.accentInk} />
+            </View>
+            <View style={styles.savedCopy}>
+              <Text style={[styles.savedTitle, { color: theme.colors.text }]}>{savedNotice} salvato</Text>
+              <Text style={[styles.savedSubtitle, { color: theme.colors.textMuted }]}>Disponibile nei tuoi Look</Text>
+            </View>
+            <Ionicons name="arrow-forward" size={16} color={theme.colors.accent} />
+          </Pressable>
+        ) : null}
+
         <View style={styles.quickHeader}>
           <View>
             <Text style={[styles.quickEyebrow, { color: theme.colors.accent }]}>CAMBIO RAPIDO</Text>
@@ -170,7 +255,7 @@ export default function HomeScreen() {
               return (
                 <Pressable
                   key={garment.id}
-                  onPress={() => toggleWear(garment.slot, garment.id)}
+                  onPress={() => toggleGarment(garment)}
                   disabled={garment.status === 'processing'}
                   style={({ pressed }) => [
                     styles.quickCard,
@@ -183,6 +268,23 @@ export default function HomeScreen() {
                   ]}
                 >
                   <GarmentImage garment={garment} style={styles.quickImage} />
+                  {garment.status === 'processing' || isColorPhoto(garment.photoUri) ? (
+                    <View
+                      style={[
+                        styles.assetBadge,
+                        {
+                          backgroundColor:
+                            garment.status === 'processing'
+                              ? theme.colors.warning
+                              : 'rgba(20,22,20,0.78)',
+                        },
+                      ]}
+                    >
+                      <Text style={styles.assetBadgeText}>
+                        {garment.status === 'processing' ? 'ELABORAZIONE' : 'DEMO'}
+                      </Text>
+                    </View>
+                  ) : null}
                   {selected ? (
                     <View style={[styles.quickCheck, { backgroundColor: theme.colors.accent }]}>
                       <Ionicons name="checkmark" size={13} color={theme.colors.accentInk} />
@@ -223,11 +325,15 @@ export default function HomeScreen() {
         mode="save"
         onCancel={() => setSaveVisible(false)}
         onSubmitForm={({ name, plan }) => {
-          saveCurrentOutfit({
+          const saved = saveCurrentOutfit({
             name: name || `Look ${useAppStore.getState().outfits.length + 1}`,
             plan,
           });
+          setSavedNotice(saved.name);
           setSaveVisible(false);
+          void Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success).catch(
+            () => undefined,
+          );
         }}
       />
     </Screen>
@@ -238,17 +344,24 @@ const styles = StyleSheet.create({
   content: { paddingHorizontal: 20, paddingTop: 4, paddingBottom: 38 },
   environment: { position: 'relative' },
   sceneMeta: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'space-between',
+    gap: 9,
     paddingVertical: 11,
   },
   sceneName: { flexDirection: 'row', alignItems: 'center', gap: 7 },
   liveDot: { width: 6, height: 6, borderRadius: 3 },
   sceneText: { fontSize: 10, fontWeight: '600' },
-  sceneDots: { flexDirection: 'row', alignItems: 'center', gap: 4 },
-  sceneDotActive: { width: 14, height: 4, borderRadius: 2 },
-  sceneDot: { width: 4, height: 4, borderRadius: 2 },
+  environmentSwitch: { flexDirection: 'row', alignItems: 'center', gap: 4 },
+  environmentButton: {
+    flex: 1,
+    minHeight: 28,
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: 4,
+    paddingHorizontal: 8,
+    borderRadius: 999,
+  },
+  environmentLabel: { fontSize: 8, fontWeight: '800', letterSpacing: 0.15 },
   wornRow: { gap: 7, paddingVertical: 3, paddingRight: 16 },
   wornChip: {
     flexDirection: 'row',
@@ -261,6 +374,20 @@ const styles = StyleSheet.create({
   wornChipText: { fontSize: 11, fontWeight: '600' },
   actions: { flexDirection: 'row', gap: 10, marginTop: 12 },
   actionItem: { flex: 1 },
+  savedNotice: {
+    minHeight: 62,
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 10,
+    marginTop: 10,
+    paddingHorizontal: 12,
+    borderWidth: 1,
+    borderRadius: 17,
+  },
+  savedIcon: { width: 28, height: 28, borderRadius: 9, alignItems: 'center', justifyContent: 'center' },
+  savedCopy: { flex: 1 },
+  savedTitle: { fontSize: 12, fontWeight: '800' },
+  savedSubtitle: { fontSize: 10, marginTop: 1 },
   quickHeader: {
     flexDirection: 'row',
     alignItems: 'flex-end',
@@ -286,6 +413,16 @@ const styles = StyleSheet.create({
     elevation: 1,
   },
   quickImage: { width: '100%', height: 126 },
+  assetBadge: {
+    position: 'absolute',
+    top: 8,
+    left: 8,
+    minHeight: 22,
+    justifyContent: 'center',
+    paddingHorizontal: 7,
+    borderRadius: 7,
+  },
+  assetBadgeText: { color: '#FFFFFF', fontSize: 7, fontWeight: '900', letterSpacing: 0.7 },
   quickCheck: {
     position: 'absolute',
     top: 8,

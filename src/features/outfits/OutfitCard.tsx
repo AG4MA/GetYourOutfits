@@ -2,11 +2,11 @@ import { Ionicons } from '@expo/vector-icons';
 import { Pressable, StyleSheet, Text, View } from 'react-native';
 
 import type { Garment, Outfit } from '@/domain/types';
-import { AvatarView } from '@/features/avatar/AvatarView';
 import { useAppStore } from '@/store';
 import { useTheme } from '@/theme/ThemeProvider';
 
 import { formatPlan, wornGarments } from './helpers';
+import { OutfitPreview } from './OutfitPreview';
 
 interface OutfitCardProps {
   outfit: Outfit;
@@ -18,7 +18,6 @@ interface OutfitCardProps {
 
 export function OutfitCard({ outfit, onWear, onShare, onPlan, onDelete }: OutfitCardProps) {
   const theme = useTheme();
-  const avatar = useAppStore((state) => state.avatar);
   const resolve = useAppStore((state) => state.garmentById);
   const items = wornGarments(outfit.worn, resolve);
   const itemNames = items.map((garment: Garment) => garment.name).join(' · ') || 'Capi non disponibili';
@@ -65,13 +64,7 @@ export function OutfitCard({ outfit, onWear, onShare, onPlan, onDelete }: Outfit
       ]}
     >
       <View style={[styles.visual, { backgroundColor: theme.colors.surfaceAlt }]}>
-        <AvatarView
-          avatar={avatar}
-          worn={outfit.worn}
-          resolve={resolve}
-          size={72}
-          idPrefix={`o-${outfit.id}`}
-        />
+        <OutfitPreview garments={items} />
       </View>
 
       <View style={styles.body}>
@@ -102,6 +95,7 @@ export function OutfitCard({ outfit, onWear, onShare, onPlan, onDelete }: Outfit
             onPress={onWear}
             disabled={unavailable}
             accessibilityRole="button"
+            accessibilityLabel={`Indossa ${outfit.name} nello Studio`}
             style={({ pressed }) => [
               styles.wear,
               {
@@ -111,7 +105,7 @@ export function OutfitCard({ outfit, onWear, onShare, onPlan, onDelete }: Outfit
             ]}
           >
             <Ionicons name="shirt-outline" size={16} color={theme.colors.accent} />
-            <Text style={[styles.wearText, { color: theme.colors.accent }]}>Indossa</Text>
+            <Text style={[styles.wearText, { color: theme.colors.accent }]}>Apri in Studio</Text>
           </Pressable>
           {iconAction('share-outline', `Condividi ${outfit.name}`, onShare, false, unavailable)}
           {iconAction('calendar-outline', `Pianifica ${outfit.name}`, onPlan)}
@@ -134,10 +128,8 @@ const styles = StyleSheet.create({
     elevation: 2,
   },
   visual: {
-    width: 94,
+    width: 104,
     height: 154,
-    alignItems: 'center',
-    justifyContent: 'flex-start',
     overflow: 'hidden',
     borderRadius: 20,
   },
@@ -169,6 +161,6 @@ const styles = StyleSheet.create({
     paddingHorizontal: 10,
     borderRadius: 12,
   },
-  wearText: { fontSize: 11, fontWeight: '700' },
+  wearText: { fontSize: 10, fontWeight: '800' },
   iconAction: { width: 36, height: 36, borderRadius: 12, alignItems: 'center', justifyContent: 'center' },
 });

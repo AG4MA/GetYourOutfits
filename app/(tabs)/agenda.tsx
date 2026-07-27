@@ -1,11 +1,14 @@
 import { Ionicons } from '@expo/vector-icons';
+import * as Haptics from 'expo-haptics';
+import { useRouter } from 'expo-router';
 import { useMemo } from 'react';
-import { ScrollView, StyleSheet, Text, View } from 'react-native';
+import { Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 
 import { EmptyState } from '@/components/EmptyState';
 import { Screen } from '@/components/Screen';
 import type { Outfit, OutfitPlan } from '@/domain/types';
-import { AvatarView } from '@/features/avatar/AvatarView';
+import { wornGarments } from '@/features/outfits/helpers';
+import { OutfitPreview } from '@/features/outfits/OutfitPreview';
 import { useAppStore } from '@/store';
 import { useTheme } from '@/theme/ThemeProvider';
 import { dateAtLocalNoon, isValidIsoDate } from '@/utils/date';
@@ -13,78 +16,139 @@ import { dateAtLocalNoon, isValidIsoDate } from '@/utils/date';
 type PlannedOutfit = Outfit & { plan: OutfitPlan };
 
 function startOfToday(): number {
-  const d = new Date();
-  d.setHours(0, 0, 0, 0);
-  return d.getTime();
+  const date = new Date();
+  date.setHours(0, 0, 0, 0);
+  return date.getTime();
+}
+
+function scheduleLabel(timestamp: number, today: number): string {
+  const dayDistance = Math.round((timestamp - today) / 86_400_000);
+  if (dayDistance === 0) return 'Oggi';
+  if (dayDistance === 1) return 'Domani';
+  if (dayDistance < 0) return 'Archiviato';
+  return `Tra ${dayDistance} giorni`;
 }
 
 export default function AgendaScreen() {
+  const router = useRouter();
   const theme = useTheme();
-  const avatar = useAppStore((s) => s.avatar);
-  const resolve = useAppStore((s) => s.garmentById);
-  const outfits = useAppStore((s) => s.outfits);
+  const resolve = useAppStore((state) => state.garmentById);
+  const outfits = useAppStore((state) => state.outfits);
+  const setWorn = useAppStore((state) => state.setWorn);
 
   const planned = useMemo<PlannedOutfit[]>(
     () =>
       outfits
         .filter(
-          (o): o is PlannedOutfit =>
-            o.plan != null && isValidIsoDate(o.plan.date),
+          (outfit): outfit is PlannedOutfit =>
+            outfit.plan != null && isValidIsoDate(outfit.plan.date),
         )
-        .sort((a, b) => a.plan.date.localeCompare(b.plan.date)),
+        .sort((left, right) => left.plan.date.localeCompare(right.plan.date)),
     [outfits],
   );
 
   const today = startOfToday();
+  const upcoming = planned.filter((outfit) => dateAtLocalNoon(outfit.plan.date)!.getTime() >= today);
+  const history = planned
+    .filter((outfit) => dateAtLocalNoon(outfit.plan.date)!.getTime() < today)
+    .reverse();
+
+  const openInStudio = (outfit: PlannedOutfit) => {
+    setWorn(outfit.worn);
+    void Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light).catch(() => undefined);
+    router.navigate('/');
+  };
+
+  const renderCard = (outfit: PlannedOutfit, past: boolean) => {
+    const date = dateAtLocalNoon(outfit.plan.date)!;
+    const items = wornGarments(outfit.worn, resolve);
+    const unavailable = items.length === 0;
+    const day = date.getDate();
+    const month = date.toLocaleDateString('it-IT', { month: 'short' }).replace('.', '');
+
+    return (
+      <Pressable
+        key={outfit.id}
+        accessibilityRole="button"
+        accessibilityLabel={
+          unavailable
+            ? `${outfit.name}, capi non più disponibili`
+            : `Indossa ${outfit.name} nello Studio`
+        }
+        disabled={unavailable}
+        onPress={() => openInStudio(outfit)}
+        style={({ pressed }) => [
+          styles.card,
+          {
+            backgroundColor: theme.colors.surfaceRaised,
+            borderColor: theme.colors.line,
+            shadowColor: theme.colors.shadow,
+            opacity: unavailable ? 0.4 : past ? 0.66 : pressed ? 0.76 : 1,
+            transform: [{ scale: pressed ? 0.992 : 1 }],
+          },
+        ]}
+      >
+        <View style={[styles.date, { backgroundColor: past ? theme.colors.surfaceAlt : theme.colors.accentSoft }]}>
+          <Text style={[styles.day, { color: past ? theme.colors.textMuted : theme.colors.accent }]}>{day}</Text>
+          <Text style={[styles.month, { color: past ? theme.colors.textMuted : theme.colors.accent }]}>{month}</Text>
+        </View>
+
+        <View style={styles.body}>
+          <Text style={[styles.schedule, { color: past ? theme.colors.textSubtle : theme.colors.accent }]}>
+            {scheduleLabel(date.getTime(), today)}
+          </Text>
+          <Text numberOfLines={1} style={[styles.event, { color: theme.colors.text }]}>
+            {outfit.plan.event || outfit.name}
+          </Text>
+          <Text numberOfLines={1} style={[styles.sub, { color: theme.colors.textMuted }]}>
+            {outfit.plan.event ? outfit.name : `${items.length} ${items.length === 1 ? 'capo' : 'capi'}`}
+          </Text>
+        </View>
+
+        <OutfitPreview garments={items} variant="compact" style={styles.preview} />
+        <View style={[styles.openIcon, { backgroundColor: theme.colors.accentSoft }]}>
+          <Ionicons name="arrow-forward" size={14} color={theme.colors.accent} />
+        </View>
+      </Pressable>
+    );
+  };
 
   return (
-    <Screen title="Agenda" subtitle="I look che hai pianificato">
+    <Screen
+      title="Agenda"
+      subtitle={
+        upcoming.length
+          ? `${upcoming.length} ${upcoming.length === 1 ? 'look in programma' : 'look in programma'}`
+          : 'I look che hai pianificato'
+      }
+    >
       {planned.length === 0 ? (
         <EmptyState
           title="Niente in programma"
-          subtitle="Salva un outfit e assegnalo a un giorno o evento."
+          subtitle="Pianifica un look salvato: apparirà qui e potrai aprirlo direttamente nello Studio."
           icon="calendar-clear-outline"
         />
       ) : (
         <ScrollView contentContainerStyle={styles.content} showsVerticalScrollIndicator={false}>
-          {planned.map((o) => {
-            const d = dateAtLocalNoon(o.plan.date)!;
-            const past = d.getTime() < today;
-            const day = d.getDate();
-            const month = d
-              .toLocaleDateString('it-IT', { month: 'short' })
-              .replace('.', '');
-            return (
-              <View
-                key={o.id}
-                style={[
-                  styles.card,
-                  {
-                    backgroundColor: theme.colors.surfaceRaised,
-                    shadowColor: theme.colors.shadow,
-                    opacity: past ? 0.55 : 1,
-                  },
-                ]}
-              >
-                <View style={[styles.date, { backgroundColor: theme.colors.accentSoft }]}>
-                  <Text style={[styles.day, { color: theme.colors.accent }]}>{day}</Text>
-                  <Text style={[styles.month, { color: theme.colors.accent }]}>{month}</Text>
-                </View>
-                <View style={styles.body}>
-                  <Text style={[styles.event, { color: theme.colors.text }]}>
-                    {o.plan.event || o.name}
-                  </Text>
-                  <Text style={[styles.sub, { color: theme.colors.textMuted }]}>
-                    {o.plan.event ? o.name : 'Outfit'}
-                  </Text>
-                </View>
-                <View style={[styles.avatar, { backgroundColor: theme.colors.surfaceAlt }]}>
-                  <AvatarView avatar={avatar} worn={o.worn} resolve={resolve} size={40} idPrefix={`a-${o.id}`} />
-                </View>
-                <Ionicons name="chevron-forward" size={16} color={theme.colors.textSubtle} />
+          {upcoming.length ? (
+            <View style={styles.section}>
+              <View style={styles.sectionHeader}>
+                <Text style={[styles.sectionTitle, { color: theme.colors.text }]}>Prossimi</Text>
+                <Text style={[styles.sectionCount, { color: theme.colors.textSubtle }]}>{upcoming.length}</Text>
               </View>
-            );
-          })}
+              {upcoming.map((outfit) => renderCard(outfit, false))}
+            </View>
+          ) : null}
+
+          {history.length ? (
+            <View style={styles.section}>
+              <View style={styles.sectionHeader}>
+                <Text style={[styles.sectionTitle, { color: theme.colors.text }]}>Cronologia</Text>
+                <Text style={[styles.sectionCount, { color: theme.colors.textSubtle }]}>{history.length}</Text>
+              </View>
+              {history.map((outfit) => renderCard(outfit, true))}
+            </View>
+          ) : null}
         </ScrollView>
       )}
     </Screen>
@@ -92,24 +156,31 @@ export default function AgendaScreen() {
 }
 
 const styles = StyleSheet.create({
-  content: { paddingHorizontal: 20, paddingTop: 4, paddingBottom: 38 },
+  content: { paddingHorizontal: 20, paddingTop: 4, paddingBottom: 38, gap: 18 },
+  section: { gap: 10 },
+  sectionHeader: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' },
+  sectionTitle: { fontSize: 18, fontWeight: '800', letterSpacing: -0.35 },
+  sectionCount: { fontSize: 10, fontWeight: '800' },
   card: {
+    minHeight: 88,
     flexDirection: 'row',
     alignItems: 'center',
-    gap: 12,
+    gap: 11,
+    borderWidth: 1,
     borderRadius: 22,
-    padding: 11,
-    marginBottom: 12,
-    shadowOpacity: 0.07,
+    padding: 10,
+    shadowOpacity: 0.06,
     shadowRadius: 12,
     shadowOffset: { width: 0, height: 6 },
     elevation: 2,
   },
-  date: { width: 52, height: 58, borderRadius: 17, alignItems: 'center', justifyContent: 'center' },
-  day: { fontSize: 21, fontWeight: '700', letterSpacing: -0.5, fontVariant: ['tabular-nums'] },
-  month: { fontSize: 8, fontWeight: '800', textTransform: 'uppercase', letterSpacing: 1 },
+  date: { width: 52, height: 62, borderRadius: 17, alignItems: 'center', justifyContent: 'center' },
+  day: { fontSize: 21, fontWeight: '800', letterSpacing: -0.5, fontVariant: ['tabular-nums'] },
+  month: { fontSize: 8, fontWeight: '900', textTransform: 'uppercase', letterSpacing: 1 },
   body: { flex: 1, minWidth: 0 },
-  event: { fontSize: 15, fontWeight: '700', letterSpacing: -0.2 },
-  sub: { fontSize: 11, marginTop: 2 },
-  avatar: { width: 51, height: 65, borderRadius: 17, overflow: 'hidden', alignItems: 'center' },
+  schedule: { fontSize: 8, fontWeight: '900', textTransform: 'uppercase', letterSpacing: 0.8, marginBottom: 3 },
+  event: { fontSize: 14, fontWeight: '800', letterSpacing: -0.2 },
+  sub: { fontSize: 10, marginTop: 2 },
+  preview: { width: 54, height: 66 },
+  openIcon: { width: 28, height: 28, borderRadius: 10, alignItems: 'center', justifyContent: 'center' },
 });

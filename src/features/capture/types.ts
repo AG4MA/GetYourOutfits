@@ -1,4 +1,4 @@
-import type { GarmentCaptureView } from '@/services/garment';
+import type { GarmentCaptureMode, GarmentCaptureView } from '@/services/garment';
 
 export const CLOTHING_CAPTURE_VIEWS: readonly GarmentCaptureView[] = [
   'front',
@@ -17,6 +17,20 @@ export interface ClothingCapturePhoto {
   mimeType?: string;
 }
 
+/**
+ * Clip orbitale originale. Il poster viene conservato separatamente come foto
+ * frontale per preview e quality gate: il backend riceve comunque il video.
+ */
+export interface ClothingCaptureVideo {
+  uri: string;
+  posterUri: string;
+  width: number;
+  height: number;
+  durationMs: number;
+  fileSize?: number;
+  mimeType?: string;
+}
+
 /** Sottoinsieme strutturale di ImagePickerAsset, senza accoppiare il dominio a Expo. */
 export interface CapturedImageAsset {
   uri: string;
@@ -29,6 +43,7 @@ export interface CapturedImageAsset {
 export interface ClothingCaptureSession {
   id: string;
   photos: ClothingCapturePhoto[];
+  sourceVideo: ClothingCaptureVideo | null;
   createdAt: string;
   updatedAt: string;
 }
@@ -38,6 +53,10 @@ export interface CaptureQualityPolicy {
   minHeight: number;
   maxFileBytes: number;
   supportedMimeTypes: readonly string[];
+  supportedVideoMimeTypes: readonly string[];
+  minVideoDurationMs: number;
+  maxVideoDurationMs: number;
+  maxVideoFileBytes: number;
 }
 
 export type CaptureIssueCode =
@@ -49,6 +68,9 @@ export type CaptureIssueCode =
   | 'image_too_small'
   | 'file_too_large'
   | 'unsupported_mime_type'
+  | 'video_too_short'
+  | 'video_too_long'
+  | 'video_too_large'
   | 'inconsistent_orientation'
   | 'single_view_only';
 
@@ -61,7 +83,7 @@ export interface CaptureQualityIssue {
 
 export interface CaptureDiagnostics {
   valid: boolean;
-  captureMode: 'single_image_ai' | 'multi_view';
+  captureMode: GarmentCaptureMode;
   photoCount: number;
   totalPixels: number;
   minWidth: number | null;

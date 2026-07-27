@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { Modal, StyleSheet, Text, TextInput, View } from 'react-native';
+import { KeyboardAvoidingView, Modal, Platform, StyleSheet, Text, TextInput, View } from 'react-native';
 
 import { Button } from '@/components/Button';
 import { Chip } from '@/components/Chip';
@@ -49,7 +49,8 @@ export function OutfitFormModal({
   const removingPlan = mode === 'plan' && initialPlan != null && date === '';
   const canSubmit =
     dateValid &&
-    (mode === 'save' || isValidIsoDate(date) || removingPlan);
+    (mode === 'save' || isValidIsoDate(date) || removingPlan) &&
+    (mode !== 'save' || name.trim().length >= 2);
 
   const submit = () => {
     const plan = isValidIsoDate(date)
@@ -60,8 +61,12 @@ export function OutfitFormModal({
 
   return (
     <Modal visible={visible} animationType="slide" transparent onRequestClose={onCancel}>
-      <View style={styles.backdrop}>
+      <KeyboardAvoidingView
+        behavior={Platform.OS === 'ios' ? 'padding' : undefined}
+        style={styles.backdrop}
+      >
         <View
+          accessibilityViewIsModal
           style={[
             styles.sheet,
             { backgroundColor: theme.colors.surfaceRaised, shadowColor: theme.colors.shadow },
@@ -86,8 +91,14 @@ export function OutfitFormModal({
                 placeholder="Es. Look ufficio"
                 placeholderTextColor={theme.colors.textMuted}
                 maxLength={40}
+                autoFocus
+                returnKeyType="done"
                 style={inputStyle}
               />
+              <View style={styles.fieldMeta}>
+                <Text style={[styles.requiredHint, { color: theme.colors.textMuted }]}>Minimo 2 caratteri</Text>
+                <Text style={[styles.counter, { color: theme.colors.textSubtle }]}>{name.length}/40</Text>
+              </View>
             </View>
           ) : null}
 
@@ -151,7 +162,7 @@ export function OutfitFormModal({
             </View>
           </View>
         </View>
-      </View>
+      </KeyboardAvoidingView>
     </Modal>
   );
 }
@@ -173,6 +184,9 @@ const styles = StyleSheet.create({
   subtitle: { fontSize: 12, lineHeight: 18, marginTop: 3, marginBottom: 18 },
   field: { marginBottom: 14 },
   input: { minHeight: 52, borderWidth: 1, paddingHorizontal: 15, paddingVertical: 12, fontSize: 15 },
+  fieldMeta: { flexDirection: 'row', justifyContent: 'space-between', marginTop: 6, paddingHorizontal: 2 },
+  requiredHint: { fontSize: 10, fontWeight: '600' },
+  counter: { fontSize: 10, fontVariant: ['tabular-nums'] },
   quickRow: { flexDirection: 'row', gap: 8, marginBottom: 8 },
   hint: { fontSize: 12, marginTop: 6 },
   actions: { flexDirection: 'row', gap: 10, marginTop: 6 },

@@ -10,6 +10,7 @@ import {
   type CapturedImageAsset,
   type ClothingCapturePhoto,
   type ClothingCaptureSession,
+  type ClothingCaptureVideo,
 } from './types';
 
 export const DEFAULT_CAPTURE_QUALITY_POLICY: CaptureQualityPolicy = {
@@ -17,6 +18,10 @@ export const DEFAULT_CAPTURE_QUALITY_POLICY: CaptureQualityPolicy = {
   minHeight: 720,
   maxFileBytes: 20_000_000,
   supportedMimeTypes: ['image/jpeg', 'image/png', 'image/webp'],
+  supportedVideoMimeTypes: ['video/mp4', 'video/quicktime'],
+  minVideoDurationMs: 2_000,
+  maxVideoDurationMs: 30_000,
+  maxVideoFileBytes: 150_000_000,
 };
 
 const OPTIONAL_VIEW_ORDER = ['back', 'left', 'right', 'detail'] as const;
@@ -34,7 +39,22 @@ export function createClothingCaptureSession(
   id = createId('capture_'),
   now = new Date().toISOString(),
 ): ClothingCaptureSession {
-  return { id, photos: [], createdAt: now, updatedAt: now };
+  return { id, photos: [], sourceVideo: null, createdAt: now, updatedAt: now };
+}
+
+export function setCaptureVideo(
+  session: ClothingCaptureSession,
+  video: ClothingCaptureVideo,
+  now = new Date().toISOString(),
+): ClothingCaptureSession {
+  return { ...session, sourceVideo: video, updatedAt: now };
+}
+
+export function removeCaptureVideo(
+  session: ClothingCaptureSession,
+  now = new Date().toISOString(),
+): ClothingCaptureSession {
+  return { ...session, sourceVideo: null, updatedAt: now };
 }
 
 export function capturePhotoFromAsset(
@@ -85,6 +105,47 @@ export function validateClothingCapture(
   const validPhotos: ClothingCapturePhoto[] = [];
   const seenViews = new Set<string>();
   const seenUris = new Map<string, ClothingCapturePhoto['view']>();
+
+  if (session.sourceVideo) {
+    if (session.sourceVideo.durationMs < policy.minVideoDurationMs) {
+      errors.push(issue(
+        'video_too_short',
+        'error',
+        `Il video deve durare almeno ${policy.minVideoDurationMs / 1000} secondi.`,
+        ['front'],
+      ));
+    }
+    if (session.sourceVideo.durationMs > policy.maxVideoDurationMs) {
+      errors.push(issue(
+        'video_too_long',
+        'error',
+        `Il video non può superare ${policy.maxVideoDurationMs / 1000} secondi.`,
+        ['front'],
+      ));
+    }
+    if (
+      session.sourceVideo.fileSize != null &&
+      session.sourceVideo.fileSize > policy.maxVideoFileBytes
+    ) {
+      errors.push(issue(
+        'video_too_large',
+        'error',
+        'Il video è troppo pesante. Riduci la durata e riprova.',
+        ['front'],
+      ));
+    }
+    if (
+      session.sourceVideo.mimeType &&
+      !policy.supportedVideoMimeTypes.includes(session.sourceVideo.mimeType.toLowerCase())
+    ) {
+      errors.push(issue(
+        'unsupported_mime_type',
+        'error',
+        'Formato video non supportato. Usa MP4 o MOV.',
+        ['front'],
+      ));
+    }
+  }
 
   for (const photo of session.photos) {
     if (!CLOTHING_CAPTURE_VIEWS.includes(photo.view)) {
@@ -141,9 +202,11 @@ export function validateClothingCapture(
   }
 
   const completedViews = CLOTHING_CAPTURE_VIEWS.filter((view) => seenViews.has(view));
-  const captureMode = completedViews.some((view) => view !== 'front')
-    ? 'multi_view'
-    : 'single_image_ai';
+  const captureMode = session.sourceVideo
+    ? 'video_orbit'
+    : completedViews.some((view) => view !== 'front')
+      ? 'multi_view'
+      : 'single_image_ai';
   const basePhotos = validPhotos.filter((photo) => photo.view !== 'detail');
   if (basePhotos.length > 1) {
     const orientations = new Set(basePhotos.map(imageOrientation));
@@ -183,7 +246,7 @@ export function validateClothingCapture(
 
 export function buildClothingScanRequest(
   session: ClothingCaptureSession,
-  garment: { name: string; slot: WardrobeSlot },
+  garment?: { name?: string; slot?: WardrobeSlot },
   policy: CaptureQualityPolicy = DEFAULT_CAPTURE_QUALITY_POLICY,
 ): ScanRequest {
   const diagnostics = validateClothingCapture(session, policy);
@@ -198,9 +261,13 @@ export function buildClothingScanRequest(
 
   return {
     photoUri: front.uri.trim(),
-    name: garment.name.trim(),
-    slot: garment.slot,
     captureMode: diagnostics.captureMode,
+    ...(session.sourceVideo ? { sourceVideoUri: session.sourceVideo.uri.trim() } : {}),
+    ...(session.sourceVideo?.mimeType
+      ? { sourceVideoMimeType: session.sourceVideo.mimeType }
+      : {}),
+    ...(garment?.name?.trim() ? { name: garment.name.trim() } : {}),
+    ...(garment?.slot ? { slot: garment.slot } : {}),
     ...(additionalPhotos.length ? { additionalPhotos } : {}),
   };
 }

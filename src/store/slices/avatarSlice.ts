@@ -10,6 +10,9 @@ export const DEFAULT_AVATAR: Avatar = {
   hairStyle: 'short',
   hairColor: '#3B2513',
   skinTone: '#E8B98F',
+  faceShape: 'oval',
+  eyeColor: '#4B3527',
+  accessory: 'glasses',
   heightCm: 175,
   weightKg: 70,
 };

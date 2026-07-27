@@ -4,13 +4,15 @@ import { Alert, Pressable, ScrollView, StyleSheet, Text, View } from 'react-nati
 
 import { Chip } from '@/components/Chip';
 import { Screen } from '@/components/Screen';
+import { env } from '@/config/env';
 import { SLOT_LABEL } from '@/domain/labels';
-import { WARDROBE_SLOTS, type WardrobeSlot } from '@/domain/types';
+import { WARDROBE_SLOTS, type Garment, type WardrobeSlot } from '@/domain/types';
 import {
   MultiViewCaptureModal,
   resolveCapturePhoto,
   useClothingCaptureSession,
   type ClothingCapturePhoto,
+  type ClothingCaptureVideo,
 } from '@/features/capture';
 import { Avatar3D } from '@/features/avatar/Avatar3D';
 import { AddGarmentModal } from '@/features/wardrobe/AddGarmentModal';
@@ -30,14 +32,22 @@ export default function WardrobeScreen() {
   const worn = useAppStore((state) => state.worn);
   const resolve = useAppStore((state) => state.garmentById);
   const toggleWear = useAppStore((state) => state.toggleWear);
+  const patchGarment = useAppStore((state) => state.patchGarment);
   const removeGarment = useAppStore((state) => state.removeGarment);
-  const { pickFromLibrary, captureFromCamera } = useImagePicker();
-  const { scan } = useGarmentScanner();
+  const {
+    pickFromLibrary,
+    captureFromCamera,
+    pickVideoFromLibrary,
+    captureVideoFromCamera,
+  } = useImagePicker();
+  const { scan, jobs, dismissJob } = useGarmentScanner();
   const capture = useClothingCaptureSession();
 
   const [filter, setFilter] = useState<Filter>('all');
   const [captureVisible, setCaptureVisible] = useState(false);
   const [detailsVisible, setDetailsVisible] = useState(false);
+  const [activeGarmentId, setActiveGarmentId] = useState<string | null>(null);
+  const [reopenedGarment, setReopenedGarment] = useState<Garment | null>(null);
   const [acquiringView, setAcquiringView] = useState<ClothingCapturePhoto['view'] | null>(null);
   const [adding, setAdding] = useState(false);
 
@@ -45,6 +55,10 @@ export default function WardrobeScreen() {
     () => (filter === 'all' ? garments : garments.filter((garment) => garment.slot === filter)),
     [filter, garments],
   );
+  const activeJob = activeGarmentId
+    ? jobs[activeGarmentId] ??
+      (reopenedGarment?.id === activeGarmentId ? reopenedGarment : null)
+    : null;
 
   const acquirePhoto = async (
     view: ClothingCapturePhoto['view'],
@@ -64,17 +78,64 @@ export default function WardrobeScreen() {
     }
   };
 
+  const acquireVideo = async (getVideo: () => Promise<ClothingCaptureVideo | null>) => {
+    setAcquiringView('front');
+    try {
+      const video = await getVideo();
+      if (video) {
+        capture.setPhoto(await resolveCapturePhoto('front', video.posterUri));
+        capture.setVideo(video);
+        setCaptureVisible(true);
+      }
+    } catch {
+      Alert.alert(
+        'Video non disponibile',
+        'Non sono riuscito a estrarre il fotogramma di controllo. Riprova.',
+      );
+    } finally {
+      setAcquiringView(null);
+    }
+  };
+
   const choosePhotoSource = (view: ClothingCapturePhoto['view']) => {
     const label = view === 'front' ? 'frontale' : view;
-    Alert.alert(`Foto ${label}`, 'Scegli la sorgente', [
-      { text: 'Fotocamera', onPress: () => acquirePhoto(view, captureFromCamera) },
-      { text: 'Galleria', onPress: () => acquirePhoto(view, pickFromLibrary) },
+    Alert.alert(`Acquisizione ${label}`, 'Scegli la sorgente', [
+      {
+        text: 'Fotocamera',
+        onPress: () => {
+          if (view !== 'front') {
+            void acquirePhoto(view, captureFromCamera);
+            return;
+          }
+          Alert.alert('Modalità fotocamera', 'Usa una foto o gira lentamente intorno al capo.', [
+            { text: 'Foto', onPress: () => void acquirePhoto('front', captureFromCamera) },
+            { text: 'Video', onPress: () => void acquireVideo(captureVideoFromCamera) },
+            { text: 'Indietro', style: 'cancel' },
+          ]);
+        },
+      },
+      {
+        text: 'Galleria',
+        onPress: () => {
+          if (view !== 'front') {
+            void acquirePhoto(view, pickFromLibrary);
+            return;
+          }
+          Alert.alert('Importa file', 'Scegli il formato già acquisito.', [
+            { text: 'Foto', onPress: () => void acquirePhoto('front', pickFromLibrary) },
+            { text: 'Video', onPress: () => void acquireVideo(pickVideoFromLibrary) },
+            { text: 'Indietro', style: 'cancel' },
+          ]);
+        },
+      },
       { text: 'Annulla', style: 'cancel' },
     ]);
   };
 
   const startAdd = () => {
     capture.reset();
+    setActiveGarmentId(null);
+    setReopenedGarment(null);
     setDetailsVisible(false);
     setCaptureVisible(false);
     choosePhotoSource('front');
@@ -86,16 +147,17 @@ export default function WardrobeScreen() {
     capture.reset();
   };
 
-  const addGarment = async (input: { name: string; slot: WardrobeSlot }) => {
+  const startDigitization = async () => {
     if (adding) return;
     setAdding(true);
     let storedPhoto: string | null = null;
     try {
-      const request = capture.toScanRequest(input);
+      const request = capture.toScanRequest();
       storedPhoto = await persistGarmentPhoto(request.photoUri);
-      await scan({ ...request, photoUri: storedPhoto });
-      setDetailsVisible(false);
-      capture.reset();
+      const pending = await scan({ ...request, photoUri: storedPhoto });
+      setActiveGarmentId(pending.id);
+      setCaptureVisible(false);
+      setDetailsVisible(true);
     } catch {
       if (storedPhoto) removePersistedPhoto(storedPhoto);
       Alert.alert('Scansione non avviata', 'Controlla la connessione e riprova.');
@@ -104,13 +166,61 @@ export default function WardrobeScreen() {
     }
   };
 
-  const retryGarment = async (garment: (typeof garments)[number]) => {
-    try {
-      await scan({ photoUri: garment.photoUri, name: garment.name, slot: garment.slot });
-      removeGarment(garment.id);
-    } catch {
-      Alert.alert('Riprova più tardi', 'Non sono riuscito a riavviare la scansione.');
+  const saveRevealedGarment = (input: {
+    name: string;
+    slot: WardrobeSlot;
+    tags: string[];
+  }) => {
+    if (!activeGarmentId) return;
+    patchGarment(activeGarmentId, input);
+    dismissJob(activeGarmentId);
+    setActiveGarmentId(null);
+    setReopenedGarment(null);
+    setDetailsVisible(false);
+    capture.reset();
+  };
+
+  const retakeAcquisition = () => {
+    if (activeGarmentId) {
+      const garment = garments.find((item) => item.id === activeGarmentId);
+      if (garment) removePersistedPhoto(garment.photoUri);
+      removeGarment(activeGarmentId);
+      dismissJob(activeGarmentId);
     }
+    setActiveGarmentId(null);
+    setReopenedGarment(null);
+    setDetailsVisible(false);
+    capture.reset();
+    setTimeout(() => choosePhotoSource('front'), 250);
+  };
+
+  const requestGarmentRetake = (garment: Garment) => {
+    Alert.alert(
+      'Serve una nuova acquisizione',
+      'Il retry automatico è disattivato: video e viste originali non sono persistiti. Rifai foto o video per non degradare il risultato.',
+      [
+        { text: 'Annulla', style: 'cancel' },
+        {
+          text: 'Rifai acquisizione',
+          onPress: () => {
+            removePersistedPhoto(garment.photoUri);
+            removeGarment(garment.id);
+            dismissJob(garment.id);
+            setActiveGarmentId(null);
+            setReopenedGarment(null);
+            capture.reset();
+            setTimeout(() => choosePhotoSource('front'), 250);
+          },
+        },
+      ],
+    );
+  };
+
+  const inspectGarment = (garment: Garment) => {
+    setReopenedGarment(garment);
+    setActiveGarmentId(garment.id);
+    setCaptureVisible(false);
+    setDetailsVisible(true);
   };
 
   const confirmDelete = (id: string, name: string) => {
@@ -169,7 +279,9 @@ export default function WardrobeScreen() {
           <View style={styles.scanCopy}>
             <Text style={[styles.scanTitle, { color: theme.colors.accentInk }]}>Digitalizza un capo</Text>
             <Text style={[styles.scanSubtitle, { color: theme.colors.accentInk }]}>
-              Foto, ritaglio e modello pronti per il tuo avatar
+              {env.useMockBackend
+                ? 'Acquisizione reale · ricostruzione GPU non collegata in questa demo'
+                : 'Foto o video, classificazione automatica e modello 3D'}
             </Text>
           </View>
           <Ionicons name="arrow-forward" size={20} color={theme.colors.accentInk} />
@@ -206,7 +318,8 @@ export default function WardrobeScreen() {
                   worn={worn[garment.slot] === garment.id}
                   onToggle={() => toggleWear(garment.slot, garment.id)}
                   onDelete={() => confirmDelete(garment.id, garment.name)}
-                  onRetry={() => retryGarment(garment)}
+                  onRetry={() => requestGarmentRetake(garment)}
+                  onInspect={() => inspectGarment(garment)}
                 />
               </View>
             ))}
@@ -228,25 +341,27 @@ export default function WardrobeScreen() {
         diagnostics={capture.diagnostics}
         acquiringView={acquiringView}
         submitting={adding}
+        isMock={env.useMockBackend}
         onAcquireView={choosePhotoSource}
         onRemoveView={capture.removePhoto}
         onCancel={cancelCapture}
-        onContinue={() => {
-          setCaptureVisible(false);
-          setDetailsVisible(true);
-        }}
+        onContinue={() => void startDigitization()}
       />
 
       <AddGarmentModal
-        key={detailsVisible ? capture.session.id : 'closed'}
+        key={activeGarmentId ?? 'closed'}
         visible={detailsVisible}
-        photoUri={capture.session.photos.find((photo) => photo.view === 'front')?.uri ?? null}
-        onCancel={() => {
-          setDetailsVisible(false);
-          setCaptureVisible(true);
-        }}
+        photoUri={
+          activeJob?.photoUri ??
+          capture.session.photos.find((photo) => photo.view === 'front')?.uri ??
+          null
+        }
+        garment={activeJob}
+        isMock={env.useMockBackend}
+        onCancel={() => setDetailsVisible(false)}
+        onRetake={retakeAcquisition}
         submitting={adding}
-        onConfirm={addGarment}
+        onConfirm={saveRevealedGarment}
       />
     </Screen>
   );

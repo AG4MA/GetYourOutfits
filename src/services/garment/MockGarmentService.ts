@@ -67,14 +67,17 @@ export class MockGarmentService implements GarmentService {
   ): Promise<PendingGarment> {
     throwIfAborted(options?.signal);
     const id = createId('g_');
+    // Nessuna inferenza nel mock: nome/slot dichiarano esplicitamente la demo.
+    const demoSlot = req.slot ?? 'top';
     const garment: PendingGarment = {
       id,
-      name: req.name,
-      slot: req.slot,
+      name: req.name?.trim() || 'Capo demo offline',
+      slot: demoSlot,
       status: 'processing',
       photoUri: req.photoUri,
       modelUri: null,
       colors: [],
+      tags: ['demo-offline'],
       createdAt: new Date().toISOString(),
       job: createJob(id),
       asset: null,

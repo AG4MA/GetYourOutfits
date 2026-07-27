@@ -21,6 +21,7 @@ import {
   Avatar3D,
   type Avatar3DAsset,
   type AvatarEnvironment,
+  type AvatarSceneMode,
 } from './Avatar3D';
 
 interface DressingRoomProps {
@@ -33,6 +34,10 @@ interface DressingRoomProps {
   interactive?: boolean;
   /** Location 3D sostituibile senza muovere l'avatar dal centro. */
   environment?: AvatarEnvironment;
+  /** Studio completo, armadio 3D oppure set neutro dedicato all'editor avatar. */
+  sceneMode?: AvatarSceneMode;
+  /** Altezza esplicita del viewport, utile per editor immersivi. */
+  height?: number;
   modelForGarment?: (garment: Garment) => Avatar3DAsset | undefined;
   baseAvatarAsset?: Avatar3DAsset | false;
   wardrobeGarments?: Garment[];
@@ -48,6 +53,8 @@ export function DressingRoom({
   variant = 'full',
   interactive = true,
   environment = 'atelier',
+  sceneMode = 'studio',
+  height,
   modelForGarment,
   baseAvatarAsset,
   wardrobeGarments,
@@ -61,7 +68,7 @@ export function DressingRoom({
   const [feedbackOpacity] = useState(() => new Animated.Value(0));
 
   const compact = variant === 'compact';
-  const roomHeight = compact ? 370 : 430;
+  const roomHeight = height ?? (sceneMode === 'editor' ? 500 : compact ? 410 : 460);
   const wornKey = WARDROBE_SLOTS.map((slot) => worn[slot] ?? '-').join('|');
 
   const wornGarments = useMemo(
@@ -159,7 +166,11 @@ export function DressingRoom({
 
   return (
     <View
-      accessibilityLabel="Dressing room 3D con il tuo avatar"
+      accessibilityLabel={
+        sceneMode === 'editor'
+          ? 'Editor 3D con il tuo avatar su sfondo neutro'
+          : 'Dressing room 3D con il tuo avatar'
+      }
       style={[
         styles.room,
         {
@@ -184,6 +195,7 @@ export function DressingRoom({
           worn={worn}
           resolve={resolve}
           environment={environment}
+          sceneMode={sceneMode}
           interactive={interactive}
           modelForGarment={modelForGarment}
           baseAvatarAsset={baseAvatarAsset}
@@ -191,26 +203,28 @@ export function DressingRoom({
         />
       </Animated.View>
 
-      <View style={styles.topBar} pointerEvents="none">
-        <View style={[styles.pill, { backgroundColor: theme.colors.text }]}>
-          <Text style={[styles.pillText, { color: theme.colors.bg }]}>LOOK · {wornGarments.length}/5</Text>
+      {sceneMode !== 'editor' ? (
+        <View style={styles.topBar} pointerEvents="none">
+          <View style={[styles.pill, { backgroundColor: theme.colors.text }]}>
+            <Text style={[styles.pillText, { color: theme.colors.bg }]}>LOOK · {wornGarments.length}/5</Text>
+          </View>
+          <View style={[styles.statusPill, { backgroundColor: theme.colors.surface }]}>
+            <View
+              style={[
+                styles.statusDot,
+                {
+                  backgroundColor: failedCount
+                    ? theme.colors.danger
+                    : processingCount
+                      ? theme.colors.warning
+                      : theme.colors.success,
+                },
+              ]}
+            />
+            <Text style={[styles.statusText, { color: theme.colors.text }]}>{statusLabel}</Text>
+          </View>
         </View>
-        <View style={[styles.statusPill, { backgroundColor: theme.colors.surface }]}>
-          <View
-            style={[
-              styles.statusDot,
-              {
-                backgroundColor: failedCount
-                  ? theme.colors.danger
-                  : processingCount
-                    ? theme.colors.warning
-                    : theme.colors.success,
-              },
-            ]}
-          />
-          <Text style={[styles.statusText, { color: theme.colors.text }]}>{statusLabel}</Text>
-        </View>
-      </View>
+      ) : null}
 
       {feedback ? (
         <Animated.View

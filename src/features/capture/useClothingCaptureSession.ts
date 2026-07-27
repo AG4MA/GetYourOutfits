@@ -1,15 +1,19 @@
 import { useCallback, useMemo, useState } from 'react';
 
-import type { WardrobeSlot } from '@/domain/types';
-
 import {
   buildClothingScanRequest,
   createClothingCaptureSession,
   removeCapturePhoto,
+  removeCaptureVideo,
   setCapturePhoto,
+  setCaptureVideo,
   validateClothingCapture,
 } from './session';
-import { CLOTHING_CAPTURE_VIEWS, type ClothingCapturePhoto } from './types';
+import {
+  CLOTHING_CAPTURE_VIEWS,
+  type ClothingCapturePhoto,
+  type ClothingCaptureVideo,
+} from './types';
 
 /** Controller UI-agnostic pronto per camera, galleria o wizard della route Armadio. */
 export function useClothingCaptureSession() {
@@ -20,20 +24,25 @@ export function useClothingCaptureSession() {
   ) ?? null;
 
   const setPhoto = useCallback((photo: ClothingCapturePhoto) => {
-    setSession((current) => setCapturePhoto(current, photo));
+    setSession((current) =>
+      setCapturePhoto(photo.view === 'front' ? removeCaptureVideo(current) : current, photo),
+    );
   }, []);
 
   const removePhoto = useCallback((view: ClothingCapturePhoto['view']) => {
-    setSession((current) => removeCapturePhoto(current, view));
+    setSession((current) => {
+      const withoutPhoto = removeCapturePhoto(current, view);
+      return view === 'front' ? removeCaptureVideo(withoutPhoto) : withoutPhoto;
+    });
+  }, []);
+
+  const setVideo = useCallback((video: ClothingCaptureVideo) => {
+    setSession((current) => setCaptureVideo(current, video));
   }, []);
 
   const reset = useCallback(() => setSession(createClothingCaptureSession()), []);
 
-  const toScanRequest = useCallback(
-    (garment: { name: string; slot: WardrobeSlot }) =>
-      buildClothingScanRequest(session, garment),
-    [session],
-  );
+  const toScanRequest = useCallback(() => buildClothingScanRequest(session), [session]);
 
   return {
     session,
@@ -41,6 +50,7 @@ export function useClothingCaptureSession() {
     canSubmit: diagnostics.valid,
     nextSuggestedView,
     setPhoto,
+    setVideo,
     removePhoto,
     reset,
     toScanRequest,

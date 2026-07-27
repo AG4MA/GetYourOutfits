@@ -5,6 +5,7 @@ import {
   capturePhotoFromAsset,
   CaptureQualityError,
   createClothingCaptureSession,
+  setCaptureVideo,
   setCapturePhoto,
   validateClothingCapture,
 } from './session';
@@ -28,7 +29,7 @@ function photo(
 }
 
 function session(photos: ClothingCapturePhoto[]): ClothingCaptureSession {
-  return { id: 'capture_test', photos, createdAt: NOW, updatedAt: NOW };
+  return { id: 'capture_test', photos, sourceVideo: null, createdAt: NOW, updatedAt: NOW };
 }
 
 describe('clothing capture session', () => {
@@ -82,6 +83,29 @@ describe('clothing capture session', () => {
         { uri: 'file:///capture/right.jpg', view: 'right' },
         { uri: 'file:///capture/detail.jpg', view: 'detail' },
       ],
+    });
+  });
+
+  it('conserva il video originale nel request e usa il poster come front', () => {
+    const withPoster = session([photo('front', { uri: 'file:///capture/poster.jpg' })]);
+    const withVideo = setCaptureVideo(withPoster, {
+      uri: 'file:///capture/orbit.mp4',
+      posterUri: 'file:///capture/poster.jpg',
+      width: 1920,
+      height: 1080,
+      durationMs: 8_000,
+      mimeType: 'video/mp4',
+    }, NOW);
+
+    expect(validateClothingCapture(withVideo)).toMatchObject({
+      valid: true,
+      captureMode: 'video_orbit',
+    });
+    expect(buildClothingScanRequest(withVideo)).toEqual({
+      photoUri: 'file:///capture/poster.jpg',
+      sourceVideoUri: 'file:///capture/orbit.mp4',
+      sourceVideoMimeType: 'video/mp4',
+      captureMode: 'video_orbit',
     });
   });
 

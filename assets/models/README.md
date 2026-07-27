@@ -4,9 +4,9 @@
 [`readyplayerme/VR-Demo`](https://github.com/readyplayerme/VR-Demo) ed è
 distribuito con licenza MIT.
 
-- Avatar ID: `65a673eb50377ef74b775b77`
-- SHA-256: `c500b345973db2c9ab61d6251e1e882205c8a81351c2ed8ccc6741f586ec6634`
-- Source commit: `4dc1a0d69135204bb1d348f5c1825dc54ef9684a`
+- Avatar ID: `65d07b0571f323aef1fccfe6`
+- SHA-256: `242bc87d6f0c8270dd47dfebdeadeddd7ddd99c1bcca2b60bd3838499f194615`
+- Source commit: `ba389e48ecf6a0f65a586c5958e1ab1b518c4f6a`
 
 L'asset locale evita che la resa primaria dell'avatar dipenda dalla rete. I
 modelli creati dall'utente possono comunque essere passati al renderer tramite

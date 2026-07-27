@@ -1,140 +1,105 @@
-import { ScrollView, StyleSheet, View } from 'react-native';
+import { Ionicons } from '@expo/vector-icons';
+import {
+  ScrollView,
+  StyleSheet,
+  Text,
+  View,
+} from 'react-native';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
-import { Chip } from '@/components/Chip';
-import { ColorSwatch } from '@/components/ColorSwatch';
-import { Screen } from '@/components/Screen';
-import { SectionHeader } from '@/components/SectionHeader';
-import { Stepper } from '@/components/Stepper';
-import { HAIR_COLORS, HAIR_LABEL, SKIN_TONES } from '@/domain/labels';
-import type { HairStyle } from '@/domain/types';
-import { DressingRoom } from '@/features/avatar/DressingRoom';
+import { EMPTY_WORN } from '@/domain/types';
+import { Avatar3D } from '@/features/avatar/Avatar3D';
+import { AvatarEditorControls } from '@/features/avatar/editor/AvatarEditorControls';
 import { useAppStore } from '@/store';
 import { useTheme } from '@/theme/ThemeProvider';
 
-const HAIR_STYLES = Object.keys(HAIR_LABEL) as HairStyle[];
-
 export default function AvatarScreen() {
   const theme = useTheme();
-  const avatar = useAppStore((s) => s.avatar);
-  const worn = useAppStore((s) => s.worn);
-  const resolve = useAppStore((s) => s.garmentById);
-  const updateAvatar = useAppStore((s) => s.updateAvatar);
+  const insets = useSafeAreaInsets();
+  const avatar = useAppStore((state) => state.avatar);
+  const resolve = useAppStore((state) => state.garmentById);
+  const updateAvatar = useAppStore((state) => state.updateAvatar);
 
   return (
-    <Screen title="Avatar" subtitle="Definisci proporzioni, incarnato e dettagli personali.">
-      <ScrollView contentContainerStyle={styles.content} showsVerticalScrollIndicator={false}>
-        <DressingRoom avatar={avatar} worn={worn} resolve={resolve} idPrefix="avatar" />
+    <View style={[styles.root, { backgroundColor: theme.colors.bg, paddingTop: insets.top }]}>
+      <View style={styles.header}>
+        <View style={styles.headerCopy}>
+          <View style={styles.brandRow}>
+            <View style={[styles.brandMark, { backgroundColor: theme.colors.accent }]}>
+              <View style={[styles.brandCore, { backgroundColor: theme.colors.bg }]} />
+            </View>
+            <Text style={[styles.eyebrow, { color: theme.colors.textMuted }]}>GYO · DIGITAL HUMAN</Text>
+          </View>
+          <Text style={[styles.screenTitle, { color: theme.colors.text }]}>Il tuo avatar</Text>
+          <Text style={[styles.screenSubtitle, { color: theme.colors.textMuted }]}>Personalizza viso, capelli e corpo in tempo reale.</Text>
+        </View>
+      </View>
 
+      <ScrollView
+        showsVerticalScrollIndicator={false}
+        contentContainerStyle={styles.content}
+      >
         <View
           style={[
-            styles.section,
+            styles.preview,
             {
-              backgroundColor: theme.colors.surfaceRaised,
+              backgroundColor: theme.colors.surfaceAlt,
+              borderColor: theme.colors.line,
               shadowColor: theme.colors.shadow,
-              borderRadius: theme.radius.xl,
             },
           ]}
         >
-          <SectionHeader title="Corpo" />
-          <Stepper
-            label="Altezza"
-            value={avatar.heightCm}
-            unit="cm"
-            min={150}
-            max={205}
-            onChange={(v) => updateAvatar({ heightCm: v })}
+          <Avatar3D
+            avatar={avatar}
+            worn={EMPTY_WORN}
+            resolve={resolve}
+            sceneMode="editor"
+            interactive
+            style={styles.avatar3d}
           />
-          <Stepper
-            label="Peso"
-            value={avatar.weightKg}
-            unit="kg"
-            min={45}
-            max={130}
-            onChange={(v) => updateAvatar({ weightKg: v })}
-          />
-        </View>
-
-        <View
-          style={[
-            styles.section,
-            {
-              backgroundColor: theme.colors.surfaceRaised,
-              shadowColor: theme.colors.shadow,
-              borderRadius: theme.radius.xl,
-            },
-          ]}
-        >
-          <SectionHeader title="Capelli" />
-          <View style={styles.row}>
-            {HAIR_STYLES.map((s) => (
-              <Chip
-                key={s}
-                label={HAIR_LABEL[s]}
-                selected={avatar.hairStyle === s}
-                onPress={() => updateAvatar({ hairStyle: s })}
-              />
-            ))}
+          <View style={styles.previewTop} pointerEvents="none">
+            <View style={styles.liveBadge}>
+              <View style={styles.liveDot} />
+              <Text style={styles.liveText}>3D LIVE</Text>
+            </View>
+            <View style={styles.modelBadge}>
+              <Ionicons name="cube-outline" size={14} color="#FFFFFF" />
+              <Text style={styles.modelText}>FULL BODY GLB</Text>
+            </View>
           </View>
         </View>
 
-        <View
-          style={[
-            styles.section,
-            {
-              backgroundColor: theme.colors.surfaceRaised,
-              shadowColor: theme.colors.shadow,
-              borderRadius: theme.radius.xl,
-            },
-          ]}
-        >
-          <SectionHeader title="Colore capelli" />
-          <View style={styles.row}>
-            {HAIR_COLORS.map((c) => (
-              <ColorSwatch
-                key={c}
-                color={c}
-                selected={avatar.hairColor === c}
-                onPress={() => updateAvatar({ hairColor: c })}
-              />
-            ))}
-          </View>
-        </View>
+        <AvatarEditorControls avatar={avatar} onChange={updateAvatar} />
 
-        <View
-          style={[
-            styles.section,
-            {
-              backgroundColor: theme.colors.surfaceRaised,
-              shadowColor: theme.colors.shadow,
-              borderRadius: theme.radius.xl,
-            },
-          ]}
-        >
-          <SectionHeader title="Incarnato" />
-          <View style={styles.row}>
-            {SKIN_TONES.map((c) => (
-              <ColorSwatch
-                key={c}
-                color={c}
-                selected={avatar.skinTone === c}
-                onPress={() => updateAvatar({ skinTone: c })}
-              />
-            ))}
-          </View>
+        <View style={styles.bottomNote}>
+          <Ionicons name="cloud-done-outline" size={16} color={theme.colors.success} />
+          <Text style={[styles.bottomNoteText, { color: theme.colors.textMuted }]}>Le modifiche vengono salvate automaticamente sul dispositivo.</Text>
         </View>
       </ScrollView>
-    </Screen>
+
+    </View>
   );
 }
 
 const styles = StyleSheet.create({
-  content: { paddingHorizontal: 20, paddingTop: 4, paddingBottom: 38, gap: 14 },
-  section: {
-    padding: 18,
-    shadowOpacity: 0.06,
-    shadowRadius: 12,
-    shadowOffset: { width: 0, height: 6 },
-    elevation: 2,
-  },
-  row: { flexDirection: 'row', flexWrap: 'wrap', gap: 9 },
+  root: { flex: 1 },
+  header: { flexDirection: 'row', alignItems: 'center', gap: 12, paddingHorizontal: 20, paddingTop: 12, paddingBottom: 15 },
+  headerCopy: { flex: 1, minWidth: 0 },
+  brandRow: { flexDirection: 'row', alignItems: 'center', gap: 8, marginBottom: 10 },
+  brandMark: { width: 18, height: 18, borderRadius: 6, alignItems: 'center', justifyContent: 'center', transform: [{ rotate: '9deg' }] },
+  brandCore: { width: 6, height: 6, borderRadius: 2 },
+  eyebrow: { fontSize: 9, fontWeight: '900', letterSpacing: 1.55 },
+  screenTitle: { fontSize: 30, lineHeight: 34, fontWeight: '800', letterSpacing: -1.05 },
+  screenSubtitle: { fontSize: 12, lineHeight: 17, marginTop: 4, maxWidth: 310 },
+  content: { paddingHorizontal: 16, paddingBottom: 40, gap: 14 },
+  preview: { height: 465, borderRadius: 30, borderWidth: StyleSheet.hairlineWidth, overflow: 'hidden', shadowOpacity: 0.1, shadowRadius: 20, shadowOffset: { width: 0, height: 10 }, elevation: 5 },
+  avatar3d: { ...StyleSheet.absoluteFillObject },
+  previewTop: { position: 'absolute', top: 14, left: 14, right: 14, flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' },
+  liveBadge: { flexDirection: 'row', alignItems: 'center', gap: 6, borderRadius: 999, paddingHorizontal: 10, paddingVertical: 7, backgroundColor: 'rgba(17,20,18,0.78)' },
+  liveDot: { width: 6, height: 6, borderRadius: 3, backgroundColor: '#68D897' },
+  liveText: { color: '#FFFFFF', fontSize: 8, fontWeight: '900', letterSpacing: 1.15 },
+  modelBadge: { flexDirection: 'row', alignItems: 'center', gap: 5, borderRadius: 999, paddingHorizontal: 10, paddingVertical: 7, backgroundColor: 'rgba(17,20,18,0.62)' },
+  modelText: { color: '#FFFFFF', fontSize: 8, fontWeight: '900', letterSpacing: 0.8 },
+  bottomNote: { flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 7, paddingVertical: 4 },
+  bottomNoteText: { fontSize: 11, fontWeight: '600' },
 });

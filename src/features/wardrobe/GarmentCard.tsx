@@ -4,6 +4,7 @@ import { ActivityIndicator, Pressable, StyleSheet, Text, View } from 'react-nati
 
 import { SLOT_LABEL } from '@/domain/labels';
 import type { Garment } from '@/domain/types';
+import { env } from '@/config/env';
 import { useTheme } from '@/theme/ThemeProvider';
 import { isColorPhoto } from '@/utils/photo';
 
@@ -13,12 +14,21 @@ interface GarmentCardProps {
   onToggle: () => void;
   onDelete: () => void;
   onRetry: () => void;
+  onInspect: () => void;
 }
 
-export function GarmentCard({ garment, worn, onToggle, onDelete, onRetry }: GarmentCardProps) {
+export function GarmentCard({
+  garment,
+  worn,
+  onToggle,
+  onDelete,
+  onRetry,
+  onInspect,
+}: GarmentCardProps) {
   const theme = useTheme();
   const processing = garment.status === 'processing';
   const failed = garment.status === 'failed';
+  const demoProxy = env.useMockBackend || garment.modelUri?.startsWith('mock://');
 
   return (
     <Pressable
@@ -56,12 +66,14 @@ export function GarmentCard({ garment, worn, onToggle, onDelete, onRetry }: Garm
         {processing ? (
           <View style={[styles.statusStrip, { backgroundColor: theme.colors.overlay }]}>
             <ActivityIndicator size="small" color="#FFFFFF" />
-            <Text style={styles.statusText}>Creo il modello 3D</Text>
+            <Text style={styles.statusText}>
+              {demoProxy ? 'Demo pipeline offline' : 'Creo il modello 3D'}
+            </Text>
           </View>
         ) : failed ? (
           <View style={[styles.statusStrip, { backgroundColor: theme.colors.overlay }]}>
             <Ionicons name="refresh" size={14} color="#FFFFFF" />
-            <Text style={styles.statusText}>Riprova scansione</Text>
+            <Text style={styles.statusText}>Nuova acquisizione richiesta</Text>
           </View>
         ) : null}
 
@@ -74,6 +86,21 @@ export function GarmentCard({ garment, worn, onToggle, onDelete, onRetry }: Garm
         >
           <Ionicons name="trash-outline" size={14} color="#FFFFFF" />
         </Pressable>
+
+        {!processing && !failed ? (
+          <Pressable
+            onPress={(event) => {
+              event.stopPropagation();
+              onInspect();
+            }}
+            accessibilityRole="button"
+            accessibilityLabel={`Apri modello di ${garment.name}`}
+            hitSlop={8}
+            style={styles.inspect}
+          >
+            <Ionicons name="cube-outline" size={15} color="#FFFFFF" />
+          </Pressable>
+        ) : null}
       </View>
 
       <View style={styles.meta}>
@@ -81,7 +108,7 @@ export function GarmentCard({ garment, worn, onToggle, onDelete, onRetry }: Garm
           {garment.name}
         </Text>
         <Text style={[styles.slot, { color: theme.colors.textMuted }]}>
-          {SLOT_LABEL[garment.slot]}
+          {SLOT_LABEL[garment.slot]}{demoProxy ? ' · PROXY DEMO' : ''}
         </Text>
       </View>
     </Pressable>
@@ -133,6 +160,17 @@ const styles = StyleSheet.create({
     height: 30,
     borderRadius: 15,
     backgroundColor: 'rgba(15,18,16,0.58)',
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  inspect: {
+    position: 'absolute',
+    bottom: 10,
+    right: 10,
+    width: 34,
+    height: 34,
+    borderRadius: 17,
+    backgroundColor: 'rgba(15,18,16,0.68)',
     alignItems: 'center',
     justifyContent: 'center',
   },

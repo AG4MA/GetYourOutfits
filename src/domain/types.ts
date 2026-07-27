@@ -41,27 +41,34 @@ export interface Garment {
   modelUri: string | null;
   /** Colori dominanti estratti dalla foto, per filtri e abbinamenti. */
   colors: string[];
+  /** Tag riconosciuti dal servizio o confermati dall'utente nel reveal. */
+  tags?: string[];
   createdAt: string; // ISO 8601
 }
 
-/** Aspetto dell'avatar (l'"omino"). Il corpo arriverà da dati reali. */
+/** Aspetto del digital human personalizzabile. */
 export interface Avatar {
   hairStyle: HairStyle;
   hairColor: string;
   skinTone: string;
+  /** Linea del volto scelta nell'editor nativo. */
+  faceShape: AvatarFaceShape;
+  /** Colore iride in formato esadecimale. */
+  eyeColor: string;
+  /** Accessorio viso applicato al modello. */
+  accessory: AvatarAccessory;
   /** Altezza in cm. */
   heightCm: number;
   /** Peso in kg. */
   weightKg: number;
 }
 
-export type HairStyle =
-  | 'short'
-  | 'medium'
-  | 'long'
-  | 'curly'
-  | 'ponytail'
-  | 'buzz';
+/** Pettinature realmente supportate dal GLB incluso. */
+export type HairStyle = 'short' | 'buzz';
+
+export type AvatarFaceShape = 'oval' | 'soft' | 'defined' | 'angular';
+
+export type AvatarAccessory = 'none' | 'glasses';
 
 /** Capi indossati, uno per slot. Null = slot vuoto. */
 export type WornGarments = Record<WardrobeSlot, string | null>;
