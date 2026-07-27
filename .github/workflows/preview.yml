@@ -31,6 +31,17 @@ jobs:
       - name: Install dependencies
         run: npm ci
 
+      - name: Validate Expo 54 source
+        run: |
+          npm run typecheck
+          npm run lint
+          npm test -- --runInBand
+          npx expo-doctor
+          npx expo install --check
+
+      - name: Smoke-test packaged premium 3D
+        run: npm run smoke:3d
+
       - name: Publish preview update
         uses: expo/expo-github-action/preview@v8
         with:

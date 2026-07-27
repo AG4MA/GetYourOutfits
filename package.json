@@ -11,6 +11,8 @@
     "typecheck": "tsc --noEmit",
     "lint": "eslint . --ext .ts,.tsx",
     "test": "jest",
+    "verify:3d": "node scripts/verify-3d-asset.mjs",
+    "smoke:3d": "expo export --platform android --output-dir .expo-smoke --clear --dump-assetmap && node scripts/verify-3d-asset.mjs .expo-smoke/assetmap.json",
     "reset": "expo start -c"
   },
   "dependencies": {

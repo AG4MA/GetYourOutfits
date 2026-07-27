@@ -3,6 +3,7 @@ node_modules/
 
 # Expo
 .expo/
+.expo-smoke/
 .expo-export-check/
 dist/
 web-build/
