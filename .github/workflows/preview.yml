@@ -54,7 +54,8 @@ jobs:
         run: npm run smoke:3d
 
       - name: Verify reconstruction backend route
-        run: curl --fail --show-error --silent "${EXPO_PUBLIC_API_BASE_URL}/health"
+        run: |
+          node -e 'fetch(process.env.EXPO_PUBLIC_API_BASE_URL + "/health").then(async response => { const health = await response.json(); if (!response.ok || health.ok !== true || health.providerConfigured !== true || health.fakeGeometryEnabled !== false) throw new Error("Real reconstruction backend is not ready"); console.log("Real reconstruction backend ready"); }).catch(error => { console.error(error.message); process.exit(1); });'
 
       - name: Publish preview update
         uses: expo/expo-github-action/preview@v8
