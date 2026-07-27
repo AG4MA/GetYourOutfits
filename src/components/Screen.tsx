@@ -23,8 +23,15 @@ export function Screen({ children, title, subtitle }: ScreenProps) {
     >
       {title ? (
         <View style={styles.header}>
-          <Text style={[styles.eyebrow, { color: theme.colors.accent }]}>GETYOUROUTFIT</Text>
-          <Text style={[styles.title, { color: theme.colors.text }]}>{title}</Text>
+          <View style={styles.brandRow}>
+            <View style={[styles.brandMark, { backgroundColor: theme.colors.accent }]}>
+              <View style={[styles.brandMarkCore, { backgroundColor: theme.colors.bg }]} />
+            </View>
+            <Text style={[styles.eyebrow, { color: theme.colors.textMuted }]}>GET YOUR OUTFIT</Text>
+          </View>
+          <Text style={[styles.title, theme.typography.display, { color: theme.colors.text }]}>
+            {title}
+          </Text>
           {subtitle ? (
             <Text style={[styles.subtitle, { color: theme.colors.textMuted }]}>
               {subtitle}
@@ -39,8 +46,18 @@ export function Screen({ children, title, subtitle }: ScreenProps) {
 
 const styles = StyleSheet.create({
   root: { flex: 1 },
-  header: { paddingHorizontal: 16, paddingTop: 10, paddingBottom: 4 },
-  eyebrow: { fontSize: 10, fontWeight: '800', letterSpacing: 1.3, marginBottom: 2 },
-  title: { fontSize: 24, fontWeight: '800', letterSpacing: -0.5 },
-  subtitle: { fontSize: 12, marginTop: 2 },
+  header: { paddingHorizontal: 20, paddingTop: 12, paddingBottom: 14 },
+  brandRow: { flexDirection: 'row', alignItems: 'center', gap: 8, marginBottom: 12 },
+  brandMark: {
+    width: 18,
+    height: 18,
+    borderRadius: 6,
+    alignItems: 'center',
+    justifyContent: 'center',
+    transform: [{ rotate: '9deg' }],
+  },
+  brandMarkCore: { width: 6, height: 6, borderRadius: 2 },
+  eyebrow: { fontSize: 9, fontWeight: '800', letterSpacing: 1.7 },
+  title: { maxWidth: 340 },
+  subtitle: { fontSize: 13, lineHeight: 19, marginTop: 5, maxWidth: 340 },
 });

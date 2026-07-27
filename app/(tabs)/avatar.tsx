@@ -21,7 +21,7 @@ export default function AvatarScreen() {
   const updateAvatar = useAppStore((s) => s.updateAvatar);
 
   return (
-    <Screen title="Il tuo avatar" subtitle="Personalizza corpo, capelli e incarnato">
+    <Screen title="Avatar" subtitle="Definisci proporzioni, incarnato e dettagli personali.">
       <ScrollView contentContainerStyle={styles.content} showsVerticalScrollIndicator={false}>
         <DressingRoom avatar={avatar} worn={worn} resolve={resolve} idPrefix="avatar" />
 
@@ -29,9 +29,9 @@ export default function AvatarScreen() {
           style={[
             styles.section,
             {
-              backgroundColor: theme.colors.surface,
-              borderColor: theme.colors.line,
-              borderRadius: theme.radius.lg,
+              backgroundColor: theme.colors.surfaceRaised,
+              shadowColor: theme.colors.shadow,
+              borderRadius: theme.radius.xl,
             },
           ]}
         >
@@ -58,9 +58,9 @@ export default function AvatarScreen() {
           style={[
             styles.section,
             {
-              backgroundColor: theme.colors.surface,
-              borderColor: theme.colors.line,
-              borderRadius: theme.radius.lg,
+              backgroundColor: theme.colors.surfaceRaised,
+              shadowColor: theme.colors.shadow,
+              borderRadius: theme.radius.xl,
             },
           ]}
         >
@@ -81,9 +81,9 @@ export default function AvatarScreen() {
           style={[
             styles.section,
             {
-              backgroundColor: theme.colors.surface,
-              borderColor: theme.colors.line,
-              borderRadius: theme.radius.lg,
+              backgroundColor: theme.colors.surfaceRaised,
+              shadowColor: theme.colors.shadow,
+              borderRadius: theme.radius.xl,
             },
           ]}
         >
@@ -104,9 +104,9 @@ export default function AvatarScreen() {
           style={[
             styles.section,
             {
-              backgroundColor: theme.colors.surface,
-              borderColor: theme.colors.line,
-              borderRadius: theme.radius.lg,
+              backgroundColor: theme.colors.surfaceRaised,
+              shadowColor: theme.colors.shadow,
+              borderRadius: theme.radius.xl,
             },
           ]}
         >
@@ -128,7 +128,13 @@ export default function AvatarScreen() {
 }
 
 const styles = StyleSheet.create({
-  content: { padding: 16, paddingBottom: 32, gap: 12 },
-  section: { borderWidth: 1, padding: 16 },
-  row: { flexDirection: 'row', flexWrap: 'wrap', gap: 10 },
+  content: { paddingHorizontal: 20, paddingTop: 4, paddingBottom: 38, gap: 14 },
+  section: {
+    padding: 18,
+    shadowOpacity: 0.06,
+    shadowRadius: 12,
+    shadowOffset: { width: 0, height: 6 },
+    elevation: 2,
+  },
+  row: { flexDirection: 'row', flexWrap: 'wrap', gap: 9 },
 });

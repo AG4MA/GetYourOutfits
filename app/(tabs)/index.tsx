@@ -1,198 +1,147 @@
+import { Ionicons } from '@expo/vector-icons';
+import { Image } from 'expo-image';
+import { useRouter } from 'expo-router';
 import { useMemo, useState } from 'react';
-import {
-  Alert,
-  Pressable,
-  ScrollView,
-  Share,
-  StyleSheet,
-  Text,
-  View,
-} from 'react-native';
+import { Alert, Pressable, ScrollView, Share, StyleSheet, Text, View } from 'react-native';
 
 import { Button } from '@/components/Button';
 import { Chip } from '@/components/Chip';
 import { Screen } from '@/components/Screen';
 import { SLOT_LABEL } from '@/domain/labels';
-import { WARDROBE_SLOTS, type WardrobeSlot } from '@/domain/types';
+import { WARDROBE_SLOTS, type Garment, type WardrobeSlot } from '@/domain/types';
 import { DressingRoom } from '@/features/avatar/DressingRoom';
 import { hasAnyWorn, wornGarments } from '@/features/outfits/helpers';
 import { OutfitFormModal } from '@/features/outfits/OutfitFormModal';
-import { AddGarmentModal } from '@/features/wardrobe/AddGarmentModal';
-import { GarmentCard } from '@/features/wardrobe/GarmentCard';
-import { useGarmentScanner } from '@/features/wardrobe/useGarmentScanner';
-import { useImagePicker } from '@/features/wardrobe/useImagePicker';
 import { useAppStore } from '@/store';
 import { useTheme } from '@/theme/ThemeProvider';
-import { persistGarmentPhoto, removePersistedPhoto } from '@/utils/photo';
+import { isColorPhoto } from '@/utils/photo';
 
 type Filter = 'all' | WardrobeSlot;
 
-export default function WardrobeScreen() {
-  const theme = useTheme();
-  const garments = useAppStore((s) => s.garments);
-  const avatar = useAppStore((s) => s.avatar);
-  const worn = useAppStore((s) => s.worn);
-  const resolve = useAppStore((s) => s.garmentById);
-  const toggleWear = useAppStore((s) => s.toggleWear);
-  const clearSlot = useAppStore((s) => s.clearSlot);
-  const removeGarment = useAppStore((s) => s.removeGarment);
-  const saveCurrentOutfit = useAppStore((s) => s.saveCurrentOutfit);
+function GarmentImage({ garment, style }: { garment: Garment; style: object }) {
+  return isColorPhoto(garment.photoUri) ? (
+    <View style={[style, { backgroundColor: garment.photoUri }]} />
+  ) : (
+    <Image source={{ uri: garment.photoUri }} style={style} contentFit="cover" />
+  );
+}
 
-  const { pickFromLibrary, captureFromCamera } = useImagePicker();
-  const { scan } = useGarmentScanner();
+export default function HomeScreen() {
+  const theme = useTheme();
+  const router = useRouter();
+  const garments = useAppStore((state) => state.garments);
+  const avatar = useAppStore((state) => state.avatar);
+  const worn = useAppStore((state) => state.worn);
+  const resolve = useAppStore((state) => state.garmentById);
+  const toggleWear = useAppStore((state) => state.toggleWear);
+  const clearSlot = useAppStore((state) => state.clearSlot);
+  const saveCurrentOutfit = useAppStore((state) => state.saveCurrentOutfit);
 
   const [filter, setFilter] = useState<Filter>('all');
-  const [pendingPhoto, setPendingPhoto] = useState<string | null>(null);
   const [saveVisible, setSaveVisible] = useState(false);
-  const [adding, setAdding] = useState(false);
-
-  const visibleGarments = useMemo(
-    () => (filter === 'all' ? garments : garments.filter((g) => g.slot === filter)),
-    [garments, filter],
-  );
 
   const wornList = wornGarments(worn, resolve);
-
-  const acquirePhoto = async (getPhoto: () => Promise<string | null>) => {
-    try {
-      const uri = await getPhoto();
-      if (uri) setPendingPhoto(uri);
-    } catch {
-      Alert.alert('Foto non disponibile', 'Non sono riuscito a preparare la foto. Riprova.');
-    }
-  };
-
-  const startAdd = () => {
-    Alert.alert('Aggiungi capo', 'Da dove prendo la foto?', [
-      {
-        text: 'Fotocamera',
-        onPress: () => acquirePhoto(captureFromCamera),
-      },
-      {
-        text: 'Galleria',
-        onPress: () => acquirePhoto(pickFromLibrary),
-      },
-      { text: 'Annulla', style: 'cancel' },
-    ]);
-  };
-
-  const addGarment = async (input: { name: string; slot: WardrobeSlot }) => {
-    if (!pendingPhoto || adding) return;
-    setAdding(true);
-    let storedPhoto: string | null = null;
-    try {
-      storedPhoto = await persistGarmentPhoto(pendingPhoto);
-      await scan({ photoUri: storedPhoto, ...input });
-      setPendingPhoto(null);
-    } catch {
-      if (storedPhoto) removePersistedPhoto(storedPhoto);
-      Alert.alert(
-        'Scansione non avviata',
-        'Il capo non è stato aggiunto. Controlla la connessione e riprova.',
-      );
-    } finally {
-      setAdding(false);
-    }
-  };
-
-  const retryGarment = async (garment: (typeof garments)[number]) => {
-    try {
-      await scan({
-        photoUri: garment.photoUri,
-        name: garment.name,
-        slot: garment.slot,
-      });
-      removeGarment(garment.id);
-    } catch {
-      Alert.alert('Riprova più tardi', 'Non sono riuscito a riavviare la scansione.');
-    }
-  };
-
-  const confirmDelete = (id: string, name: string) => {
-    Alert.alert('Eliminare capo', `Vuoi eliminare "${name}" dall'armadio?`, [
-      { text: 'Annulla', style: 'cancel' },
-      {
-        text: 'Elimina',
-        style: 'destructive',
-        onPress: () => {
-          const garment = garments.find((item) => item.id === id);
-          if (garment) removePersistedPhoto(garment.photoUri);
-          removeGarment(id);
-        },
-      },
-    ]);
-  };
-
+  const visibleGarments = useMemo(
+    () =>
+      (filter === 'all' ? garments : garments.filter((garment) => garment.slot === filter)).filter(
+        (garment) => garment.status !== 'failed',
+      ),
+    [filter, garments],
+  );
   const share = async () => {
     if (!hasAnyWorn(worn)) {
-      Alert.alert('Prima vesti l’omino', 'Tocca qualche capo per comporre un look.');
+      Alert.alert('Il look è ancora vuoto', 'Scegli almeno un capo dal cambio rapido.');
       return;
     }
-    const items = wornList.map((g) => g.name).join(', ');
     await Share.share({
-      message: `Il mio look su GetYourOutfit: ${items} 👕`,
+      message: `Il mio look su Get Your Outfit: ${wornList.map((garment) => garment.name).join(', ')}`,
     }).catch(() => undefined);
   };
 
   const filters: { key: Filter; label: string }[] = [
-    { key: 'all', label: 'Tutti' },
-    ...WARDROBE_SLOTS.map((s) => ({ key: s, label: SLOT_LABEL[s] })),
+    { key: 'all', label: 'Tutto' },
+    ...WARDROBE_SLOTS.map((slot) => ({ key: slot, label: SLOT_LABEL[slot] })),
   ];
 
   return (
-    <Screen
-      title="Il tuo armadio"
-      subtitle={`${garments.length} ${garments.length === 1 ? 'capo' : 'capi'} · tocca per provare`}
-    >
+    <Screen title="Studio" subtitle="Il tuo spazio, il tuo guardaroba, un look alla volta.">
       <ScrollView contentContainerStyle={styles.content} showsVerticalScrollIndicator={false}>
-        <View style={styles.stage}>
+        <View style={styles.environment}>
           <DressingRoom
             avatar={avatar}
             worn={worn}
             resolve={resolve}
-            idPrefix="stage"
+            idPrefix="home-studio"
             variant="compact"
+            interactive
+            wardrobeGarments={garments}
           />
         </View>
 
-        <ScrollView
-          horizontal
-          showsHorizontalScrollIndicator={false}
-          contentContainerStyle={styles.wornRow}
-        >
-          {wornList.length === 0 ? (
-            <Text style={[styles.wornEmpty, { color: theme.colors.textMuted }]}>
-              Tocca un capo per vestire l’omino
-            </Text>
-          ) : (
-            wornList.map((g) => (
+        <View style={styles.sceneMeta}>
+          <View style={styles.sceneName}>
+            <View style={[styles.liveDot, { backgroundColor: theme.colors.success }]} />
+            <Text style={[styles.sceneText, { color: theme.colors.textMuted }]}>Studio personale · Ambiente 01</Text>
+          </View>
+          <View style={styles.sceneDots}>
+            <View style={[styles.sceneDotActive, { backgroundColor: theme.colors.accent }]} />
+            <View style={[styles.sceneDot, { backgroundColor: theme.colors.line }]} />
+            <View style={[styles.sceneDot, { backgroundColor: theme.colors.line }]} />
+          </View>
+        </View>
+
+        {wornList.length ? (
+          <ScrollView
+            horizontal
+            showsHorizontalScrollIndicator={false}
+            contentContainerStyle={styles.wornRow}
+          >
+            {wornList.map((garment) => (
               <Pressable
-                key={g.id}
-                onPress={() => clearSlot(g.slot)}
-                style={[
+                key={garment.id}
+                onPress={() => clearSlot(garment.slot)}
+                style={({ pressed }) => [
                   styles.wornChip,
-                  { backgroundColor: theme.colors.surfaceAlt, borderColor: theme.colors.line },
+                  { backgroundColor: theme.colors.surfaceAlt, opacity: pressed ? 0.68 : 1 },
                 ]}
               >
-                <Text style={[styles.wornChipText, { color: theme.colors.text }]}>{g.name}  ✕</Text>
+                <Text style={[styles.wornChipText, { color: theme.colors.text }]}>
+                  {garment.name}
+                </Text>
+                <Ionicons name="close" size={14} color={theme.colors.textMuted} />
               </Pressable>
-            ))
-          )}
-        </ScrollView>
+            ))}
+          </ScrollView>
+        ) : null}
 
         <View style={styles.actions}>
           <View style={styles.actionItem}>
             <Button
-              label="Salva outfit"
+              label="Salva look"
+              icon="bookmark-outline"
               onPress={() => {
                 if (hasAnyWorn(worn)) setSaveVisible(true);
-                else Alert.alert('Prima vesti l’omino', 'Tocca qualche capo per comporre un look.');
+                else Alert.alert('Il look è ancora vuoto', 'Scegli almeno un capo dal cambio rapido.');
               }}
             />
           </View>
           <View style={styles.actionItem}>
-            <Button label="Condividi" variant="secondary" onPress={share} />
+            <Button label="Condividi" icon="share-outline" variant="secondary" onPress={share} />
           </View>
+        </View>
+
+        <View style={styles.quickHeader}>
+          <View>
+            <Text style={[styles.quickEyebrow, { color: theme.colors.accent }]}>CAMBIO RAPIDO</Text>
+            <Text style={[styles.quickTitle, { color: theme.colors.text }]}>Prova in un tocco</Text>
+          </View>
+          <Pressable
+            onPress={() => router.navigate('/wardrobe')}
+            style={({ pressed }) => [styles.manage, { opacity: pressed ? 0.6 : 1 }]}
+          >
+            <Text style={[styles.manageText, { color: theme.colors.accent }]}>Apri armadio</Text>
+            <Ionicons name="arrow-forward" size={15} color={theme.colors.accent} />
+          </Pressable>
         </View>
 
         <ScrollView
@@ -200,44 +149,73 @@ export default function WardrobeScreen() {
           showsHorizontalScrollIndicator={false}
           contentContainerStyle={styles.filters}
         >
-          {filters.map((f) => (
-            <Chip key={f.key} label={f.label} selected={filter === f.key} onPress={() => setFilter(f.key)} />
+          {filters.map((item) => (
+            <Chip
+              key={item.key}
+              label={item.label}
+              selected={filter === item.key}
+              onPress={() => setFilter(item.key)}
+            />
           ))}
         </ScrollView>
 
-        <View style={styles.grid}>
-          <Pressable
-            onPress={startAdd}
-            style={[styles.addCard, { borderColor: theme.colors.line }]}
+        {visibleGarments.length ? (
+          <ScrollView
+            horizontal
+            showsHorizontalScrollIndicator={false}
+            contentContainerStyle={styles.quickList}
           >
-            <View style={[styles.plus, { backgroundColor: theme.colors.accentSoft }]}>
-              <Text style={[styles.plusText, { color: theme.colors.accent }]}>+</Text>
+            {visibleGarments.map((garment) => {
+              const selected = worn[garment.slot] === garment.id;
+              return (
+                <Pressable
+                  key={garment.id}
+                  onPress={() => toggleWear(garment.slot, garment.id)}
+                  disabled={garment.status === 'processing'}
+                  style={({ pressed }) => [
+                    styles.quickCard,
+                    {
+                      backgroundColor: theme.colors.surfaceRaised,
+                      borderColor: selected ? theme.colors.accent : 'transparent',
+                      opacity: garment.status === 'processing' ? 0.55 : pressed ? 0.86 : 1,
+                      shadowColor: theme.colors.shadow,
+                    },
+                  ]}
+                >
+                  <GarmentImage garment={garment} style={styles.quickImage} />
+                  {selected ? (
+                    <View style={[styles.quickCheck, { backgroundColor: theme.colors.accent }]}>
+                      <Ionicons name="checkmark" size={13} color={theme.colors.accentInk} />
+                    </View>
+                  ) : null}
+                  <Text numberOfLines={1} style={[styles.quickName, { color: theme.colors.text }]}>
+                    {garment.name}
+                  </Text>
+                  <Text style={[styles.quickSlot, { color: theme.colors.textSubtle }]}>
+                    {SLOT_LABEL[garment.slot]}
+                  </Text>
+                </Pressable>
+              );
+            })}
+          </ScrollView>
+        ) : (
+          <Pressable
+            onPress={() => router.navigate('/wardrobe')}
+            style={[styles.emptyQuick, { backgroundColor: theme.colors.surface }]}
+          >
+            <View style={[styles.emptyIcon, { backgroundColor: theme.colors.accentSoft }]}>
+              <Ionicons name="scan-outline" size={21} color={theme.colors.accent} />
             </View>
-            <Text style={[styles.addText, { color: theme.colors.textMuted }]}>Scansiona capo</Text>
+            <View style={styles.emptyCopy}>
+              <Text style={[styles.emptyTitle, { color: theme.colors.text }]}>Aggiungi il primo capo</Text>
+              <Text style={[styles.emptySubtitle, { color: theme.colors.textMuted }]}>
+                Digitalizzalo nell’Armadio e provalo qui.
+              </Text>
+            </View>
+            <Ionicons name="chevron-forward" size={19} color={theme.colors.textSubtle} />
           </Pressable>
-
-          {visibleGarments.map((g) => (
-            <View key={g.id} style={styles.gridItem}>
-              <GarmentCard
-                garment={g}
-                worn={worn[g.slot] === g.id}
-                onToggle={() => toggleWear(g.slot, g.id)}
-                onDelete={() => confirmDelete(g.id, g.name)}
-                onRetry={() => retryGarment(g)}
-              />
-            </View>
-          ))}
-        </View>
+        )}
       </ScrollView>
-
-      <AddGarmentModal
-        key={pendingPhoto ?? 'closed'}
-        visible={pendingPhoto != null}
-        photoUri={pendingPhoto}
-        onCancel={() => setPendingPhoto(null)}
-        submitting={adding}
-        onConfirm={addGarment}
-      />
 
       <OutfitFormModal
         key={saveVisible ? 'save-open' : 'save-closed'}
@@ -245,7 +223,10 @@ export default function WardrobeScreen() {
         mode="save"
         onCancel={() => setSaveVisible(false)}
         onSubmitForm={({ name, plan }) => {
-          saveCurrentOutfit({ name: name || `Outfit ${useAppStore.getState().outfits.length + 1}`, plan });
+          saveCurrentOutfit({
+            name: name || `Look ${useAppStore.getState().outfits.length + 1}`,
+            plan,
+          });
           setSaveVisible(false);
         }}
       />
@@ -254,28 +235,86 @@ export default function WardrobeScreen() {
 }
 
 const styles = StyleSheet.create({
-  content: { padding: 16, paddingBottom: 32 },
-  stage: { alignItems: 'center' },
-  wornRow: { gap: 6, paddingVertical: 8, alignItems: 'center' },
-  wornEmpty: { fontSize: 12, paddingVertical: 6 },
-  wornChip: { paddingHorizontal: 12, paddingVertical: 6, borderRadius: 999, borderWidth: 1 },
-  wornChipText: { fontSize: 12, fontWeight: '600' },
-  actions: { flexDirection: 'row', gap: 8, marginBottom: 16 },
+  content: { paddingHorizontal: 20, paddingTop: 4, paddingBottom: 38 },
+  environment: { position: 'relative' },
+  sceneMeta: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    paddingVertical: 11,
+  },
+  sceneName: { flexDirection: 'row', alignItems: 'center', gap: 7 },
+  liveDot: { width: 6, height: 6, borderRadius: 3 },
+  sceneText: { fontSize: 10, fontWeight: '600' },
+  sceneDots: { flexDirection: 'row', alignItems: 'center', gap: 4 },
+  sceneDotActive: { width: 14, height: 4, borderRadius: 2 },
+  sceneDot: { width: 4, height: 4, borderRadius: 2 },
+  wornRow: { gap: 7, paddingVertical: 3, paddingRight: 16 },
+  wornChip: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 6,
+    paddingHorizontal: 11,
+    paddingVertical: 7,
+    borderRadius: 999,
+  },
+  wornChipText: { fontSize: 11, fontWeight: '600' },
+  actions: { flexDirection: 'row', gap: 10, marginTop: 12 },
   actionItem: { flex: 1 },
-  filters: { gap: 6, paddingBottom: 12 },
-  grid: { flexDirection: 'row', flexWrap: 'wrap', gap: 10 },
-  gridItem: { width: '48.5%' },
-  addCard: {
-    width: '48.5%',
-    minHeight: 150,
+  quickHeader: {
+    flexDirection: 'row',
+    alignItems: 'flex-end',
+    justifyContent: 'space-between',
+    marginTop: 30,
+    marginBottom: 14,
+  },
+  quickEyebrow: { fontSize: 9, fontWeight: '800', letterSpacing: 1.35, marginBottom: 4 },
+  quickTitle: { fontSize: 21, fontWeight: '700', letterSpacing: -0.55 },
+  manage: { flexDirection: 'row', alignItems: 'center', gap: 4, paddingVertical: 5 },
+  manageText: { fontSize: 11, fontWeight: '700' },
+  filters: { gap: 8, paddingBottom: 15 },
+  quickList: { gap: 10, paddingRight: 20, paddingBottom: 4 },
+  quickCard: {
+    width: 112,
+    overflow: 'hidden',
     borderWidth: 1.5,
-    borderStyle: 'dashed',
+    borderRadius: 18,
+    paddingBottom: 10,
+    shadowOpacity: 0.07,
+    shadowRadius: 9,
+    shadowOffset: { width: 0, height: 4 },
+    elevation: 1,
+  },
+  quickImage: { width: '100%', height: 126 },
+  quickCheck: {
+    position: 'absolute',
+    top: 8,
+    right: 8,
+    width: 24,
+    height: 24,
     borderRadius: 12,
     alignItems: 'center',
     justifyContent: 'center',
-    gap: 8,
   },
-  plus: { width: 34, height: 34, borderRadius: 17, alignItems: 'center', justifyContent: 'center' },
-  plusText: { fontSize: 22, fontWeight: '400', lineHeight: 24 },
-  addText: { fontSize: 11, fontWeight: '600', textAlign: 'center' },
+  quickName: { fontSize: 12, fontWeight: '700', paddingHorizontal: 10, marginTop: 9 },
+  quickSlot: {
+    fontSize: 8,
+    fontWeight: '800',
+    letterSpacing: 0.8,
+    textTransform: 'uppercase',
+    paddingHorizontal: 10,
+    marginTop: 2,
+  },
+  emptyQuick: {
+    minHeight: 82,
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 12,
+    borderRadius: 19,
+    padding: 14,
+  },
+  emptyIcon: { width: 44, height: 44, borderRadius: 15, alignItems: 'center', justifyContent: 'center' },
+  emptyCopy: { flex: 1 },
+  emptyTitle: { fontSize: 14, fontWeight: '700' },
+  emptySubtitle: { fontSize: 11, lineHeight: 16, marginTop: 2 },
 });

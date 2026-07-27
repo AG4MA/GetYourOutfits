@@ -38,10 +38,10 @@ export function OutfitFormModal({
   const inputStyle = [
     styles.input,
     {
-      backgroundColor: theme.colors.bg,
+      backgroundColor: theme.colors.surfaceAlt,
       borderColor: theme.colors.line,
       color: theme.colors.text,
-      borderRadius: theme.radius.sm,
+      borderRadius: theme.radius.md,
     },
   ];
 
@@ -64,11 +64,17 @@ export function OutfitFormModal({
         <View
           style={[
             styles.sheet,
-            { backgroundColor: theme.colors.surface, borderColor: theme.colors.line },
+            { backgroundColor: theme.colors.surfaceRaised, shadowColor: theme.colors.shadow },
           ]}
         >
+          <View style={[styles.handle, { backgroundColor: theme.colors.line }]} />
           <Text style={[styles.title, { color: theme.colors.text }]}>
             {mode === 'save' ? 'Salva outfit' : 'Pianifica outfit'}
+          </Text>
+          <Text style={[styles.subtitle, { color: theme.colors.textMuted }]}>
+            {mode === 'save'
+              ? 'Dai un nome al look e ritrovalo quando vuoi.'
+              : 'Scegli quando vuoi indossare questo look.'}
           </Text>
 
           {mode === 'save' ? (
@@ -151,19 +157,24 @@ export function OutfitFormModal({
 }
 
 const styles = StyleSheet.create({
-  backdrop: { flex: 1, justifyContent: 'flex-end', backgroundColor: 'rgba(10,10,16,0.5)' },
+  backdrop: { flex: 1, justifyContent: 'flex-end', backgroundColor: 'rgba(8,12,10,0.56)' },
   sheet: {
-    borderTopLeftRadius: 20,
-    borderTopRightRadius: 20,
-    borderWidth: 1,
-    padding: 20,
-    paddingBottom: 34,
+    borderTopLeftRadius: 30,
+    borderTopRightRadius: 30,
+    paddingHorizontal: 20,
+    paddingTop: 10,
+    paddingBottom: 36,
+    shadowOpacity: 0.2,
+    shadowRadius: 24,
+    shadowOffset: { width: 0, height: -8 },
   },
-  title: { fontSize: 18, fontWeight: '700', marginBottom: 12 },
-  field: { marginBottom: 12 },
-  input: { borderWidth: 1, paddingHorizontal: 12, paddingVertical: 10, fontSize: 15 },
+  handle: { width: 38, height: 4, borderRadius: 2, alignSelf: 'center', marginBottom: 18 },
+  title: { fontSize: 24, fontWeight: '700', letterSpacing: -0.65 },
+  subtitle: { fontSize: 12, lineHeight: 18, marginTop: 3, marginBottom: 18 },
+  field: { marginBottom: 14 },
+  input: { minHeight: 52, borderWidth: 1, paddingHorizontal: 15, paddingVertical: 12, fontSize: 15 },
   quickRow: { flexDirection: 'row', gap: 8, marginBottom: 8 },
   hint: { fontSize: 12, marginTop: 6 },
-  actions: { flexDirection: 'row', gap: 12, marginTop: 4 },
+  actions: { flexDirection: 'row', gap: 10, marginTop: 6 },
   actionItem: { flex: 1 },
 });

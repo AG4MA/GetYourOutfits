@@ -18,3 +18,22 @@ export type {
   ScanRequest,
   PendingGarment,
 } from './GarmentService';
+export {
+  GARMENT_ASSET_CONTRACT_VERSION,
+  GARMENT_ASSET_PROFILE,
+  GARMENT_JOB_STAGES,
+  GARMENT_LOD_LIMITS,
+  GARMENT_GPU_JOB_POLICY,
+  GARMENT_RIG_JOINTS,
+  GARMENT_RIG_PROFILE,
+  parseGarmentEnvelope,
+} from './GarmentAssetContract';
+export type {
+  DigitalGarment,
+  GarmentAdditionalPhoto,
+  GarmentAssetManifest,
+  GarmentCaptureMode,
+  GarmentCaptureView,
+  GarmentJobStage,
+  GarmentProcessingJob,
+} from './GarmentAssetContract';

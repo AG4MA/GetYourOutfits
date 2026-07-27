@@ -1,5 +1,6 @@
 import { describe, expect, it } from '@jest/globals';
 
+import { parseGarmentEnvelope } from './GarmentAssetContract';
 import { MockGarmentService } from './MockGarmentService';
 
 describe('MockGarmentService', () => {
@@ -23,6 +24,7 @@ describe('MockGarmentService', () => {
     });
     expect(ready.modelUri).toContain(pending.id);
     expect(ready.colors.length).toBeGreaterThan(0);
+    expect(() => parseGarmentEnvelope({ garment: ready })).not.toThrow();
   });
 
   it('mantiene processing prima della scadenza e segnala job sconosciuti', async () => {

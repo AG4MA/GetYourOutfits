@@ -1,10 +1,19 @@
-import type { Garment, WardrobeSlot } from '@/domain/types';
+import type { WardrobeSlot } from '@/domain/types';
+
+import type {
+  DigitalGarment,
+  GarmentAdditionalPhoto,
+  GarmentCaptureMode,
+} from './GarmentAssetContract';
 
 /** Input dello scan: la foto scattata + eventuale slot suggerito dall'utente. */
 export interface ScanRequest {
   photoUri: string;
   name: string;
   slot: WardrobeSlot;
+  /** Più viste reali aumentano fedeltà e texture coverage rispetto al single-image. */
+  additionalPhotos?: GarmentAdditionalPhoto[];
+  captureMode?: GarmentCaptureMode;
 }
 
 /** Opzioni comuni alle chiamate, utili per annullare upload/polling allo smontaggio. */
@@ -16,7 +25,7 @@ export interface GarmentRequestOptions {
  * Un capo appena scattato ma non ancora elaborato: entra subito in armadio
  * con status 'processing', così l'utente non aspetta davanti a uno spinner.
  */
-export type PendingGarment = Garment & { status: 'processing' };
+export type PendingGarment = DigitalGarment & { status: 'processing'; asset: null };
 
 /**
  * Contratto del backend che trasforma una foto in un capo 3D e ne classifica
@@ -41,5 +50,5 @@ export interface GarmentService {
    * 3D è asincrona (secondi/minuti su GPU): l'app fa polling finché è 'ready'
    * o 'failed'. Restituisce il capo con modelUri e colori valorizzati.
    */
-  poll(garmentId: string, options?: GarmentRequestOptions): Promise<Garment>;
+  poll(garmentId: string, options?: GarmentRequestOptions): Promise<DigitalGarment>;
 }

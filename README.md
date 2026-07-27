@@ -1,7 +1,7 @@
 # GetYourOutfit
 
 App mobile (Expo / React Native) per digitalizzare il proprio armadio e comporre
-outfit su un avatar personalizzato ("l'omino"), da salvare, condividere o
+outfit su un avatar 3D personalizzato, da salvare, condividere o
 pianificare per un giorno/evento.
 
 La preview mobile è allineata a **Expo Go / SDK 54**.
@@ -36,8 +36,8 @@ end-to-end senza backend né GPU, con un armadio di capi campione. Copia
    persistente, asset indossabile immediato e pipeline asincrona verso il 3D.
 2. **Dressing room** — una stanza mobile-first in cui comporre il look e vedere
    subito lo stato degli slot.
-3. **Avatar** — corporatura, incarnato e capelli personalizzabili; rendering
-   coerente dei layer dal capo interno a quello esterno.
+3. **Avatar** — modello full-body GLB, rotazione 360°, zoom e proporzioni
+   personalizzabili; rendering coerente dei layer dal capo interno a quello esterno.
 4. **Swap** — un capo per slot: toccarne un altro della stessa categoria lo
    sostituisce, ritoccarlo lo rimuove.
 5. **Salvataggio** — armadio, avatar, look corrente, outfit completi e agenda
@@ -50,13 +50,14 @@ Separazione a layer: la UI non conosce mai storage né rete, solo il dominio.
 ```
 app/                     Route (expo-router, file-based)
   _layout.tsx            Provider globali (tema, safe-area, gesture, store)
-  (tabs)/                Armadio · Avatar · Outfit · Agenda
+  (tabs)/                Studio · Armadio · Avatar · Look · Agenda
 src/
   domain/                Tipi e label — la "lingua" condivisa, zero dipendenze
   theme/                 Design tokens + ThemeProvider (light/dark)
   components/            Primitive UI riutilizzabili (Button, Chip, …)
   features/
-    avatar/              AvatarView (SVG) + sagome dei capi
+    avatar/              Scena Three.js, avatar GLB, stanza, specchio e capi
+    capture/             Sessione foto multi-view + quality gate locale
     wardrobe/            Scan capo, griglia, card
     outfits/             Card outfit, form salva/pianifica
   services/
@@ -89,23 +90,26 @@ richiede di toccare nessuna schermata.
 
 **Endpoint backend attesi** (il client è già collegato; il servizio GPU va distribuito separatamente):
 ```
-POST /v1/garments/scan   multipart(photo,name,slot)  -> { garment }
+POST /v1/garments/scan   multipart(photo,photo_back,...,name,slot) -> { garment }
 GET  /v1/garments/:id                                  -> { garment }
 ```
 
 ## Stato del prodotto
 
-- ✅ MVP mobile completo e navigabile: armadio, avatar, composizione, salvataggio,
+- ✅ Prodotto mobile completo e navigabile: Studio 3D, armadio, avatar, composizione, salvataggio,
   condivisione testuale, pianificazione e agenda.
 - ✅ Foto ridimensionate e conservate nello storage persistente dell'app;
   scansioni sospese riprese alla riapertura e ritentabili in caso di errore.
 - ✅ Modalità mock end-to-end, client remoto multipart pronto, tema chiaro/scuro,
   dominio tipizzato, lint e test automatici.
+- ✅ Renderer OpenGL/Three.js compatibile con Expo Go 54: avatar full-body GLB,
+  rotazione, zoom, luci, ombre, armadio 3D e specchio sincronizzato.
 - ✅ Build Expo Go e web, senza dipendenze native esterne a Expo Go.
 
-Il confine dell'MVP è intenzionale: il rendering è un avatar SVG procedurale e
-la ricostruzione 3D reale richiede il backend GPU indicato sopra. La
-condivisione invia oggi la descrizione del look, non un'immagine renderizzata.
+L'app usa un avatar GLB remoto con fallback procedurale offline. La ricostruzione
+ad alta fedeltà dei capi fotografati richiede il backend GPU indicato sopra; la
+modalità mock valida il flusso ma non finge di produrre una mesh fotorealistica.
+La condivisione invia oggi la descrizione del look, non un'immagine renderizzata.
 
 ## Prototipo
 

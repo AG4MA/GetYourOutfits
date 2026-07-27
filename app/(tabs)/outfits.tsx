@@ -41,13 +41,14 @@ export default function OutfitsScreen() {
 
   return (
     <Screen
-      title="I tuoi outfit"
+      title="Look"
       subtitle={`${outfits.length} ${outfits.length === 1 ? 'look salvato' : 'look salvati'}`}
     >
       {outfits.length === 0 ? (
         <EmptyState
           title="Nessun outfit salvato"
-          subtitle="Vesti l’omino nell’Armadio e premi “Salva outfit”."
+          subtitle="Componi un look nello Studio e salvalo per ritrovarlo qui."
+          icon="bookmark-outline"
         />
       ) : (
         <ScrollView contentContainerStyle={styles.content} showsVerticalScrollIndicator={false}>
@@ -83,5 +84,5 @@ export default function OutfitsScreen() {
 }
 
 const styles = StyleSheet.create({
-  content: { padding: 16, paddingBottom: 32 },
+  content: { paddingHorizontal: 20, paddingTop: 4, paddingBottom: 38 },
 });

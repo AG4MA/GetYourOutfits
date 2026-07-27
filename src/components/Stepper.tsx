@@ -1,3 +1,4 @@
+import { Ionicons } from '@expo/vector-icons';
 import { Pressable, StyleSheet, Text, View } from 'react-native';
 
 import { useTheme } from '@/theme/ThemeProvider';
@@ -26,32 +27,39 @@ export function Stepper({
 
   const set = (next: number) => onChange(Math.min(max, Math.max(min, next)));
 
-  const btn = (symbol: string, delta: number) => (
+  const btn = (symbol: 'remove' | 'add', delta: number) => (
     <Pressable
       accessibilityRole="button"
-      accessibilityLabel={`${symbol === '-' ? 'Diminuisci' : 'Aumenta'} ${label}`}
+      accessibilityLabel={`${symbol === 'remove' ? 'Diminuisci' : 'Aumenta'} ${label}`}
       onPress={() => set(value + delta)}
-      style={[
+      style={({ pressed }) => [
         styles.btn,
-        { borderColor: theme.colors.line, borderRadius: theme.radius.sm },
+        {
+          backgroundColor: theme.colors.surfaceRaised,
+          borderRadius: theme.radius.sm,
+          opacity: pressed ? 0.65 : 1,
+        },
       ]}
     >
-      <Text style={[styles.btnText, { color: theme.colors.accent }]}>
-        {symbol}
-      </Text>
+      <Ionicons name={symbol} size={18} color={theme.colors.accent} />
     </Pressable>
   );
 
   return (
-    <View style={styles.row}>
-      <Text style={[styles.label, { color: theme.colors.text }]}>{label}</Text>
+    <View style={[styles.row, { backgroundColor: theme.colors.surfaceAlt }]}>
+      <View>
+        <Text style={[styles.label, { color: theme.colors.text }]}>{label}</Text>
+        <Text style={[styles.range, { color: theme.colors.textSubtle }]}>
+          {min}–{max} {unit}
+        </Text>
+      </View>
       <View style={styles.controls}>
-        {btn('-', -step)}
+        {btn('remove', -step)}
         <Text style={[styles.value, { color: theme.colors.text }]}>
           {value}
           <Text style={{ color: theme.colors.textMuted }}> {unit}</Text>
         </Text>
-        {btn('+', step)}
+        {btn('add', step)}
       </View>
     </View>
   );
@@ -62,22 +70,24 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'space-between',
-    marginBottom: 12,
+    borderRadius: 16,
+    padding: 8,
+    paddingLeft: 14,
+    marginBottom: 8,
   },
-  label: { fontSize: 15, fontWeight: '500' },
-  controls: { flexDirection: 'row', alignItems: 'center', gap: 12 },
+  label: { fontSize: 14, fontWeight: '700' },
+  range: { fontSize: 10, fontWeight: '500', marginTop: 2 },
+  controls: { flexDirection: 'row', alignItems: 'center', gap: 6 },
   btn: {
-    width: 40,
-    height: 40,
+    width: 38,
+    height: 38,
     alignItems: 'center',
     justifyContent: 'center',
-    borderWidth: 1,
   },
-  btnText: { fontSize: 22, fontWeight: '600', lineHeight: 24 },
   value: {
-    fontSize: 16,
+    fontSize: 15,
     fontWeight: '700',
-    minWidth: 78,
+    minWidth: 70,
     textAlign: 'center',
     fontVariant: ['tabular-nums'],
   },

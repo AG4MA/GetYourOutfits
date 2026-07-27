@@ -1,5 +1,6 @@
+import { Ionicons } from '@expo/vector-icons';
 import { Image } from 'expo-image';
-import { Pressable, StyleSheet, Text, View } from 'react-native';
+import { ActivityIndicator, Pressable, StyleSheet, Text, View } from 'react-native';
 
 import { SLOT_LABEL } from '@/domain/labels';
 import type { Garment } from '@/domain/types';
@@ -26,13 +27,15 @@ export function GarmentCard({ garment, worn, onToggle, onDelete, onRetry }: Garm
       accessibilityRole="button"
       accessibilityLabel={failed ? `Riprova la scansione di ${garment.name}` : garment.name}
       accessibilityState={{ selected: worn, disabled: processing }}
-      style={[
+      style={({ pressed }) => [
         styles.card,
         {
-          backgroundColor: theme.colors.bg,
-          borderColor: worn ? theme.colors.accent : theme.colors.line,
-          borderRadius: theme.radius.md,
-          opacity: processing ? 0.7 : 1,
+          backgroundColor: theme.colors.surfaceRaised,
+          borderColor: worn ? theme.colors.accent : 'transparent',
+          borderRadius: theme.radius.lg,
+          shadowColor: theme.colors.shadow,
+          opacity: processing ? 0.82 : pressed ? 0.9 : 1,
+          transform: [{ scale: pressed ? 0.99 : 1 }],
         },
       ]}
     >
@@ -45,17 +48,20 @@ export function GarmentCard({ garment, worn, onToggle, onDelete, onRetry }: Garm
 
         {worn ? (
           <View style={[styles.badge, { backgroundColor: theme.colors.accent }]}>
-            <Text style={[styles.badgeText, { color: theme.colors.accentInk }]}>ADDOSSO</Text>
+            <Ionicons name="checkmark" size={13} color={theme.colors.accentInk} />
+            <Text style={[styles.badgeText, { color: theme.colors.accentInk }]}>NEL LOOK</Text>
           </View>
         ) : null}
 
         {processing ? (
-          <View style={[styles.statusStrip, { backgroundColor: theme.colors.warning }]}>
-            <Text style={styles.statusText}>Elaboro il 3D…</Text>
+          <View style={[styles.statusStrip, { backgroundColor: theme.colors.overlay }]}>
+            <ActivityIndicator size="small" color="#FFFFFF" />
+            <Text style={styles.statusText}>Creo il modello 3D</Text>
           </View>
         ) : failed ? (
-          <View style={[styles.statusStrip, { backgroundColor: theme.colors.danger }]}>
-            <Text style={styles.statusText}>Tocca per riprovare</Text>
+          <View style={[styles.statusStrip, { backgroundColor: theme.colors.overlay }]}>
+            <Ionicons name="refresh" size={14} color="#FFFFFF" />
+            <Text style={styles.statusText}>Riprova scansione</Text>
           </View>
         ) : null}
 
@@ -66,7 +72,7 @@ export function GarmentCard({ garment, worn, onToggle, onDelete, onRetry }: Garm
           hitSlop={8}
           style={styles.delete}
         >
-          <Text style={styles.deleteText}>✕</Text>
+          <Ionicons name="trash-outline" size={14} color="#FFFFFF" />
         </Pressable>
       </View>
 
@@ -83,40 +89,54 @@ export function GarmentCard({ garment, worn, onToggle, onDelete, onRetry }: Garm
 }
 
 const styles = StyleSheet.create({
-  card: { borderWidth: 1, overflow: 'hidden' },
-  thumbWrap: { position: 'relative', aspectRatio: 1 },
+  card: {
+    borderWidth: 1.5,
+    overflow: 'hidden',
+    shadowOpacity: 0.08,
+    shadowRadius: 12,
+    shadowOffset: { width: 0, height: 6 },
+    elevation: 2,
+  },
+  thumbWrap: { position: 'relative', aspectRatio: 0.92 },
   thumb: { width: '100%', height: '100%' },
   badge: {
     position: 'absolute',
-    top: 6,
-    left: 6,
-    paddingHorizontal: 7,
-    paddingVertical: 3,
+    top: 10,
+    left: 10,
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 3,
+    paddingHorizontal: 8,
+    paddingVertical: 5,
     borderRadius: 999,
   },
-  badgeText: { fontSize: 9, fontWeight: '700', letterSpacing: 0.5 },
+  badgeText: { fontSize: 8, fontWeight: '800', letterSpacing: 0.8 },
   statusStrip: {
     position: 'absolute',
     left: 0,
     right: 0,
     bottom: 0,
-    paddingVertical: 3,
+    minHeight: 38,
+    flexDirection: 'row',
+    gap: 7,
+    paddingHorizontal: 10,
+    paddingVertical: 7,
     alignItems: 'center',
+    justifyContent: 'center',
   },
   statusText: { fontSize: 10, fontWeight: '700', color: '#FFFFFF' },
   delete: {
     position: 'absolute',
-    top: 6,
-    right: 6,
-    width: 22,
-    height: 22,
-    borderRadius: 11,
-    backgroundColor: 'rgba(0,0,0,0.45)',
+    top: 10,
+    right: 10,
+    width: 30,
+    height: 30,
+    borderRadius: 15,
+    backgroundColor: 'rgba(15,18,16,0.58)',
     alignItems: 'center',
     justifyContent: 'center',
   },
-  deleteText: { color: '#FFFFFF', fontSize: 12, fontWeight: '700' },
-  meta: { paddingHorizontal: 8, paddingVertical: 8, gap: 2 },
-  name: { fontSize: 12, fontWeight: '600' },
-  slot: { fontSize: 10, textTransform: 'uppercase', letterSpacing: 0.5 },
+  meta: { paddingHorizontal: 12, paddingTop: 11, paddingBottom: 13, gap: 3 },
+  name: { fontSize: 14, fontWeight: '700', letterSpacing: -0.15 },
+  slot: { fontSize: 9, fontWeight: '700', textTransform: 'uppercase', letterSpacing: 1 },
 });

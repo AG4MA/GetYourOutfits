@@ -40,15 +40,22 @@ export function AddGarmentModal({
         <View
           style={[
             styles.sheet,
-            { backgroundColor: theme.colors.surface, borderColor: theme.colors.line },
+            {
+              backgroundColor: theme.colors.surfaceRaised,
+              shadowColor: theme.colors.shadow,
+            },
           ]}
         >
+          <View style={[styles.handle, { backgroundColor: theme.colors.line }]} />
           <Text style={[styles.title, { color: theme.colors.text }]}>Nuovo capo</Text>
+          <Text style={[styles.subtitle, { color: theme.colors.textMuted }]}>
+            Dai un nome alla scansione e scegli dove indossarla.
+          </Text>
 
           {photoUri ? (
             <Image
               source={{ uri: photoUri }}
-              style={[styles.preview, { borderColor: theme.colors.line }]}
+              style={[styles.preview, { backgroundColor: theme.colors.surfaceAlt }]}
               contentFit="cover"
             />
           ) : null}
@@ -64,10 +71,9 @@ export function AddGarmentModal({
               style={[
                 styles.input,
                 {
-                  backgroundColor: theme.colors.bg,
-                  borderColor: theme.colors.line,
+                  backgroundColor: theme.colors.surfaceAlt,
                   color: theme.colors.text,
-                  borderRadius: theme.radius.sm,
+                  borderRadius: theme.radius.md,
                 },
               ]}
             />
@@ -113,27 +119,31 @@ export function AddGarmentModal({
 }
 
 const styles = StyleSheet.create({
-  backdrop: { flex: 1, justifyContent: 'flex-end', backgroundColor: 'rgba(10,10,16,0.5)' },
+  backdrop: { flex: 1, justifyContent: 'flex-end', backgroundColor: 'rgba(8,12,10,0.56)' },
   sheet: {
-    borderTopLeftRadius: 20,
-    borderTopRightRadius: 20,
-    borderWidth: 1,
-    padding: 20,
-    paddingBottom: 34,
+    borderTopLeftRadius: 30,
+    borderTopRightRadius: 30,
+    paddingHorizontal: 20,
+    paddingTop: 10,
+    paddingBottom: 36,
     gap: 4,
+    shadowOpacity: 0.2,
+    shadowRadius: 24,
+    shadowOffset: { width: 0, height: -8 },
   },
-  title: { fontSize: 18, fontWeight: '700', marginBottom: 12 },
+  handle: { width: 38, height: 4, borderRadius: 2, alignSelf: 'center', marginBottom: 18 },
+  title: { fontSize: 24, fontWeight: '700', letterSpacing: -0.65 },
+  subtitle: { fontSize: 12, lineHeight: 18, marginTop: 3, marginBottom: 16 },
   preview: {
-    width: 96,
-    height: 96,
-    borderRadius: 12,
-    borderWidth: 1,
-    marginBottom: 12,
+    width: 138,
+    height: 148,
+    borderRadius: 22,
+    marginBottom: 18,
     alignSelf: 'center',
   },
-  field: { marginBottom: 8 },
-  input: { borderWidth: 1, paddingHorizontal: 12, paddingVertical: 10, fontSize: 15 },
+  field: { marginBottom: 12 },
+  input: { minHeight: 52, paddingHorizontal: 15, paddingVertical: 12, fontSize: 15 },
   chips: { flexDirection: 'row', flexWrap: 'wrap', gap: 8 },
-  actions: { flexDirection: 'row', gap: 12, marginTop: 12 },
+  actions: { flexDirection: 'row', gap: 10, marginTop: 10 },
   actionItem: { flex: 1 },
 });

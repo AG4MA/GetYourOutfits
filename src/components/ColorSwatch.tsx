@@ -1,4 +1,4 @@
-import { Pressable, StyleSheet } from 'react-native';
+import { Pressable, StyleSheet, View } from 'react-native';
 
 import { useTheme } from '@/theme/ThemeProvider';
 
@@ -17,18 +17,28 @@ export function ColorSwatch({ color, selected = false, onPress }: ColorSwatchPro
       accessibilityState={{ selected }}
       accessibilityLabel={`Colore ${color}`}
       onPress={onPress}
-      style={[
+      style={({ pressed }) => [
         styles.swatch,
         {
-          backgroundColor: color,
           borderColor: selected ? theme.colors.accent : theme.colors.line,
-          borderWidth: selected ? 3 : 2,
+          backgroundColor: theme.colors.surfaceRaised,
+          opacity: pressed ? 0.72 : 1,
         },
       ]}
-    />
+    >
+      <View style={[styles.color, { backgroundColor: color }]} />
+    </Pressable>
   );
 }
 
 const styles = StyleSheet.create({
-  swatch: { width: 36, height: 36, borderRadius: 18 },
+  swatch: {
+    width: 46,
+    height: 46,
+    borderRadius: 23,
+    borderWidth: 2,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  color: { width: 34, height: 34, borderRadius: 17 },
 });

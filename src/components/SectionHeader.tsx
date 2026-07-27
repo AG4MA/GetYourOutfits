@@ -13,5 +13,5 @@ export function SectionHeader({ title }: { title: string }) {
 }
 
 const styles = StyleSheet.create({
-  text: { marginBottom: 12 },
+  text: { marginBottom: 14 },
 });

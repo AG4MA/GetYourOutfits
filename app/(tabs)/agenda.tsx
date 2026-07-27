@@ -1,3 +1,4 @@
+import { Ionicons } from '@expo/vector-icons';
 import { useMemo } from 'react';
 import { ScrollView, StyleSheet, Text, View } from 'react-native';
 
@@ -42,6 +43,7 @@ export default function AgendaScreen() {
         <EmptyState
           title="Niente in programma"
           subtitle="Salva un outfit e assegnalo a un giorno o evento."
+          icon="calendar-clear-outline"
         />
       ) : (
         <ScrollView contentContainerStyle={styles.content} showsVerticalScrollIndicator={false}>
@@ -58,15 +60,15 @@ export default function AgendaScreen() {
                 style={[
                   styles.card,
                   {
-                    backgroundColor: theme.colors.bg,
-                    borderColor: theme.colors.line,
+                    backgroundColor: theme.colors.surfaceRaised,
+                    shadowColor: theme.colors.shadow,
                     opacity: past ? 0.55 : 1,
                   },
                 ]}
               >
-                <View style={styles.date}>
-                  <Text style={[styles.day, { color: theme.colors.text }]}>{day}</Text>
-                  <Text style={[styles.month, { color: theme.colors.textMuted }]}>{month}</Text>
+                <View style={[styles.date, { backgroundColor: theme.colors.accentSoft }]}>
+                  <Text style={[styles.day, { color: theme.colors.accent }]}>{day}</Text>
+                  <Text style={[styles.month, { color: theme.colors.accent }]}>{month}</Text>
                 </View>
                 <View style={styles.body}>
                   <Text style={[styles.event, { color: theme.colors.text }]}>
@@ -76,7 +78,10 @@ export default function AgendaScreen() {
                     {o.plan.event ? o.name : 'Outfit'}
                   </Text>
                 </View>
-                <AvatarView avatar={avatar} worn={o.worn} resolve={resolve} size={44} idPrefix={`a-${o.id}`} />
+                <View style={[styles.avatar, { backgroundColor: theme.colors.surfaceAlt }]}>
+                  <AvatarView avatar={avatar} worn={o.worn} resolve={resolve} size={40} idPrefix={`a-${o.id}`} />
+                </View>
+                <Ionicons name="chevron-forward" size={16} color={theme.colors.textSubtle} />
               </View>
             );
           })}
@@ -87,20 +92,24 @@ export default function AgendaScreen() {
 }
 
 const styles = StyleSheet.create({
-  content: { padding: 16, paddingBottom: 32 },
+  content: { paddingHorizontal: 20, paddingTop: 4, paddingBottom: 38 },
   card: {
     flexDirection: 'row',
     alignItems: 'center',
     gap: 12,
-    borderWidth: 1,
-    borderRadius: 14,
-    padding: 12,
-    marginBottom: 10,
+    borderRadius: 22,
+    padding: 11,
+    marginBottom: 12,
+    shadowOpacity: 0.07,
+    shadowRadius: 12,
+    shadowOffset: { width: 0, height: 6 },
+    elevation: 2,
   },
-  date: { width: 48, alignItems: 'center' },
-  day: { fontSize: 20, fontWeight: '700', fontVariant: ['tabular-nums'] },
-  month: { fontSize: 10, textTransform: 'uppercase', letterSpacing: 0.8 },
+  date: { width: 52, height: 58, borderRadius: 17, alignItems: 'center', justifyContent: 'center' },
+  day: { fontSize: 21, fontWeight: '700', letterSpacing: -0.5, fontVariant: ['tabular-nums'] },
+  month: { fontSize: 8, fontWeight: '800', textTransform: 'uppercase', letterSpacing: 1 },
   body: { flex: 1, minWidth: 0 },
-  event: { fontSize: 14, fontWeight: '700' },
-  sub: { fontSize: 12 },
+  event: { fontSize: 15, fontWeight: '700', letterSpacing: -0.2 },
+  sub: { fontSize: 11, marginTop: 2 },
+  avatar: { width: 51, height: 65, borderRadius: 17, overflow: 'hidden', alignItems: 'center' },
 });
