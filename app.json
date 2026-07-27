@@ -31,12 +31,11 @@
         "expo-image-picker",
         {
           "photosPermission": "Aggiungi i tuoi capi dall'album per digitalizzare l'armadio.",
-          "cameraPermission": "Scansiona i tuoi capi con la fotocamera."
+          "cameraPermission": "Scansiona i tuoi capi con la fotocamera.",
+          "microphonePermission": false
         }
       ],
       "expo-splash-screen",
-      "expo-image",
-      "expo-status-bar",
       "expo-font"
     ],
     "experiments": {

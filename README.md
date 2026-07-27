@@ -4,6 +4,8 @@ App mobile (Expo / React Native) per digitalizzare il proprio armadio e comporre
 outfit su un avatar personalizzato ("l'omino"), da salvare, condividere o
 pianificare per un giorno/evento.
 
+La preview mobile è allineata a **Expo Go / SDK 54**.
+
 Flusso: **fotografi un capo → l'app lo digitalizza (foto → 3D, lato backend) →
 lo aggiungi all'armadio → vesti l'omino → salvi / condividi / metti in agenda.**
 
