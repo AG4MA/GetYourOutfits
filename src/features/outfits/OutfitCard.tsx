@@ -24,10 +24,17 @@ export function OutfitCard({ outfit, onWear, onShare, onPlan, onDelete }: Outfit
   const itemNames = items.map((g: Garment) => g.name).join(' · ') || 'Capi non più in armadio';
   const plan = formatPlan(outfit.plan);
 
-  const action = (label: string, onPress: () => void, tone?: 'accent' | 'danger') => (
+  const action = (
+    label: string,
+    onPress: () => void,
+    tone?: 'accent' | 'danger',
+    disabled = false,
+  ) => (
     <Pressable
       onPress={onPress}
+      disabled={disabled}
       accessibilityRole="button"
+      accessibilityState={{ disabled }}
       style={[
         styles.action,
         {
@@ -38,6 +45,7 @@ export function OutfitCard({ outfit, onWear, onShare, onPlan, onDelete }: Outfit
                 ? theme.colors.danger
                 : theme.colors.line,
           backgroundColor: theme.colors.surface,
+          opacity: disabled ? 0.45 : 1,
         },
       ]}
     >
@@ -72,8 +80,8 @@ export function OutfitCard({ outfit, onWear, onShare, onPlan, onDelete }: Outfit
           {itemNames}
         </Text>
         <View style={styles.actions}>
-          {action('Indossa', onWear, 'accent')}
-          {action('Condividi', onShare)}
+          {action('Indossa', onWear, 'accent', items.length === 0)}
+          {action('Condividi', onShare, undefined, items.length === 0)}
           {action(outfit.plan ? 'Data' : 'Pianifica', onPlan)}
           {action('Elimina', onDelete, 'danger')}
         </View>

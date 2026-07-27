@@ -27,7 +27,11 @@ interface AvatarViewProps {
   size?: number;
   /** Prefisso univoco per gli id delle clipPath (evita collisioni tra istanze). */
   idPrefix?: string;
+  /** Posa puramente visuale: non modifica le misure o l'outfit salvato. */
+  pose?: AvatarPose;
 }
+
+export type AvatarPose = 'relaxed' | 'confident';
 
 const clamp = (v: number, a: number, b: number) => Math.min(b, Math.max(a, v));
 
@@ -46,7 +50,7 @@ function WornGarment({
   const clipId = `${idPrefix}-clip-${slot}`;
   const asColor = isColorPhoto(garment.photoUri);
   return (
-    <>
+    <G opacity={garment.status === 'failed' ? 0.5 : garment.status === 'processing' ? 0.78 : 1}>
       {asColor ? (
         <Path d={d} fill={garment.photoUri} />
       ) : (
@@ -76,7 +80,7 @@ function WornGarment({
         strokeWidth={2}
         strokeLinejoin="round"
       />
-    </>
+    </G>
   );
 }
 
@@ -91,6 +95,7 @@ export function AvatarView({
   resolve,
   size = 300,
   idPrefix = 'av',
+  pose = 'relaxed',
 }: AvatarViewProps) {
   const hair = useMemo(() => hairPaths(avatar.hairStyle), [avatar.hairStyle]);
   const decorations = useMemo(
@@ -107,19 +112,27 @@ export function AvatarView({
   const g = (slot: WardrobeSlot) => resolve(worn[slot]);
 
   const hairStroke = { stroke: 'rgba(0,0,0,0.25)', strokeWidth: 1.5 };
+  const poseTransform = pose === 'confident' ? 'rotate(-1.4 120 380)' : undefined;
+  const smilePath = pose === 'confident' ? 'M108,83 Q120,95 132,82' : 'M110,84 Q120,92 130,84';
+  const wornCount = Object.values(worn).filter(Boolean).length;
 
   return (
     <Svg
       width={size}
       height={size * (430 / 240)}
       viewBox="0 -26 240 430"
-      accessibilityLabel="Il tuo avatar"
+      accessibilityRole="image"
+      accessibilityLabel={`Il tuo avatar, posa ${pose === 'confident' ? 'sicura' : 'rilassata'}, ${wornCount} ${wornCount === 1 ? 'capo indossato' : 'capi indossati'}`}
     >
       <Ellipse cx={120} cy={386} rx={62 * girth} ry={8} fill="rgba(0,0,0,0.12)" />
 
-      <G
-        transform={`translate(120,380) scale(1,${stretch}) translate(-120,-380)`}
-      >
+      <G transform={poseTransform}>
+        <G transform={`translate(120,380) scale(1,${stretch}) translate(-120,-380)`}>
+          {/* I capelli posteriori stanno davvero dietro a corpo e vestiti. */}
+          {hair.back ? (
+            <Path d={hair.back} fill={avatar.hairColor} {...hairStroke} />
+          ) : null}
+
         <G transform={`translate(120,0) scale(${girth},1) translate(-120,0)`}>
           {/* gambe */}
           <Path
@@ -192,11 +205,6 @@ export function AvatarView({
           })}
         </G>
 
-        {/* capelli retro */}
-        {hair.back ? (
-          <Path d={hair.back} fill={avatar.hairColor} {...hairStroke} />
-        ) : null}
-
         {/* collo e testa */}
         <Rect x={111} y={98} width={18} height={18} rx={6} fill={skin} />
         <Circle cx={86} cy={74} r={6} fill={skin} />
@@ -207,7 +215,7 @@ export function AvatarView({
         <Circle cx={107} cy={66} r={3.2} fill="#23242B" />
         <Circle cx={133} cy={66} r={3.2} fill="#23242B" />
         <Path
-          d="M110,84 Q120,92 130,84"
+          d={smilePath}
           stroke="#23242B"
           strokeWidth={2.5}
           strokeLinecap="round"
@@ -233,6 +241,7 @@ export function AvatarView({
         {g('hat') ? (
           <WornGarment slot="hat" garment={g('hat')!} idPrefix={idPrefix} />
         ) : null}
+        </G>
       </G>
     </Svg>
   );

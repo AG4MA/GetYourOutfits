@@ -7,25 +7,34 @@ import { SectionHeader } from '@/components/SectionHeader';
 import { Stepper } from '@/components/Stepper';
 import { HAIR_COLORS, HAIR_LABEL, SKIN_TONES } from '@/domain/labels';
 import type { HairStyle } from '@/domain/types';
-import { AvatarView } from '@/features/avatar/AvatarView';
+import { DressingRoom } from '@/features/avatar/DressingRoom';
 import { useAppStore } from '@/store';
+import { useTheme } from '@/theme/ThemeProvider';
 
 const HAIR_STYLES = Object.keys(HAIR_LABEL) as HairStyle[];
 
 export default function AvatarScreen() {
+  const theme = useTheme();
   const avatar = useAppStore((s) => s.avatar);
   const worn = useAppStore((s) => s.worn);
   const resolve = useAppStore((s) => s.garmentById);
   const updateAvatar = useAppStore((s) => s.updateAvatar);
 
   return (
-    <Screen>
+    <Screen title="Il tuo avatar" subtitle="Personalizza corpo, capelli e incarnato">
       <ScrollView contentContainerStyle={styles.content} showsVerticalScrollIndicator={false}>
-        <View style={styles.stage}>
-          <AvatarView avatar={avatar} worn={worn} resolve={resolve} size={180} idPrefix="avatar" />
-        </View>
+        <DressingRoom avatar={avatar} worn={worn} resolve={resolve} idPrefix="avatar" />
 
-        <View style={styles.section}>
+        <View
+          style={[
+            styles.section,
+            {
+              backgroundColor: theme.colors.surface,
+              borderColor: theme.colors.line,
+              borderRadius: theme.radius.lg,
+            },
+          ]}
+        >
           <SectionHeader title="Corpo" />
           <Stepper
             label="Altezza"
@@ -45,7 +54,16 @@ export default function AvatarScreen() {
           />
         </View>
 
-        <View style={styles.section}>
+        <View
+          style={[
+            styles.section,
+            {
+              backgroundColor: theme.colors.surface,
+              borderColor: theme.colors.line,
+              borderRadius: theme.radius.lg,
+            },
+          ]}
+        >
           <SectionHeader title="Capelli" />
           <View style={styles.row}>
             {HAIR_STYLES.map((s) => (
@@ -59,7 +77,16 @@ export default function AvatarScreen() {
           </View>
         </View>
 
-        <View style={styles.section}>
+        <View
+          style={[
+            styles.section,
+            {
+              backgroundColor: theme.colors.surface,
+              borderColor: theme.colors.line,
+              borderRadius: theme.radius.lg,
+            },
+          ]}
+        >
           <SectionHeader title="Colore capelli" />
           <View style={styles.row}>
             {HAIR_COLORS.map((c) => (
@@ -73,7 +100,16 @@ export default function AvatarScreen() {
           </View>
         </View>
 
-        <View style={styles.section}>
+        <View
+          style={[
+            styles.section,
+            {
+              backgroundColor: theme.colors.surface,
+              borderColor: theme.colors.line,
+              borderRadius: theme.radius.lg,
+            },
+          ]}
+        >
           <SectionHeader title="Incarnato" />
           <View style={styles.row}>
             {SKIN_TONES.map((c) => (
@@ -92,8 +128,7 @@ export default function AvatarScreen() {
 }
 
 const styles = StyleSheet.create({
-  content: { padding: 16, paddingBottom: 32 },
-  stage: { alignItems: 'center', marginBottom: 8 },
-  section: { marginBottom: 24 },
+  content: { padding: 16, paddingBottom: 32, gap: 12 },
+  section: { borderWidth: 1, padding: 16 },
   row: { flexDirection: 'row', flexWrap: 'wrap', gap: 10 },
 });

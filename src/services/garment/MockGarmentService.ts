@@ -2,6 +2,7 @@ import type { Garment } from '@/domain/types';
 import { createId } from '@/utils/id';
 
 import type {
+  GarmentRequestOptions,
   GarmentService,
   PendingGarment,
   ScanRequest,
@@ -22,18 +23,33 @@ const FAKE_COLORS = [
  * dell'app — scan, attesa, capo pronto — è testabile e demo-abile offline.
  */
 export class MockGarmentService implements GarmentService {
-  /** Istante in cui ogni capo finto diventa 'ready'. */
-  private readyAt = new Map<string, number>();
+  /** Job completi, non solo scadenze: il mock rispetta lo stesso contratto del server. */
+  private jobs = new Map<
+    string,
+    { garment: PendingGarment; readyAt: number; colors: string[] }
+  >();
   private readonly processingMs: number;
 
   constructor(processingMs = 2500) {
     this.processingMs = processingMs;
   }
 
-  async scan(req: ScanRequest): Promise<PendingGarment> {
+  resume(garment: PendingGarment): void {
+    if (this.jobs.has(garment.id)) return;
+    this.jobs.set(garment.id, {
+      garment: { ...garment },
+      readyAt: Date.now() + this.processingMs,
+      colors: paletteFor(garment.id),
+    });
+  }
+
+  async scan(
+    req: ScanRequest,
+    options?: GarmentRequestOptions,
+  ): Promise<PendingGarment> {
+    throwIfAborted(options?.signal);
     const id = createId('g_');
-    this.readyAt.set(id, Date.now() + this.processingMs);
-    return {
+    const garment: PendingGarment = {
       id,
       name: req.name,
       slot: req.slot,
@@ -43,22 +59,51 @@ export class MockGarmentService implements GarmentService {
       colors: [],
       createdAt: new Date().toISOString(),
     };
+    // Scelta deterministica: test, screenshot e demo non cambiano a ogni poll.
+    this.jobs.set(id, {
+      garment,
+      readyAt: Date.now() + this.processingMs,
+      colors: paletteFor(id),
+    });
+    return { ...garment };
   }
 
-  async poll(garmentId: string): Promise<Garment> {
-    const due = this.readyAt.get(garmentId) ?? 0;
-    const ready = Date.now() >= due;
-    const colors = FAKE_COLORS[Math.floor(Math.random() * FAKE_COLORS.length)]!;
+  async poll(
+    garmentId: string,
+    options?: GarmentRequestOptions,
+  ): Promise<Garment> {
+    throwIfAborted(options?.signal);
+    const job = this.jobs.get(garmentId);
+    if (!job) {
+      throw new Error(`Mock garment job non trovato: ${garmentId}`);
+    }
+
+    const ready = Date.now() >= job.readyAt;
     return {
-      id: garmentId,
-      // La UI riconcilia i campi noti; qui contano status/model/colors.
-      name: '',
-      slot: 'top',
+      ...job.garment,
       status: ready ? 'ready' : 'processing',
-      photoUri: '',
       modelUri: ready ? `mock://model/${garmentId}.glb` : null,
-      colors: ready ? colors : [],
-      createdAt: new Date().toISOString(),
+      colors: ready ? [...job.colors] : [],
     };
+  }
+}
+
+function hash(value: string): number {
+  let result = 0;
+  for (let index = 0; index < value.length; index += 1) {
+    result = (result * 31 + value.charCodeAt(index)) >>> 0;
+  }
+  return result;
+}
+
+function paletteFor(id: string): string[] {
+  return [...FAKE_COLORS[hash(id) % FAKE_COLORS.length]!];
+}
+
+function throwIfAborted(signal?: AbortSignal): void {
+  if (signal?.aborted) {
+    const error = new Error('Operazione annullata');
+    error.name = 'AbortError';
+    throw error;
   }
 }

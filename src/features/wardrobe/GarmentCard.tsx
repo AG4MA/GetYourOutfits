@@ -11,18 +11,20 @@ interface GarmentCardProps {
   worn: boolean;
   onToggle: () => void;
   onDelete: () => void;
+  onRetry: () => void;
 }
 
-export function GarmentCard({ garment, worn, onToggle, onDelete }: GarmentCardProps) {
+export function GarmentCard({ garment, worn, onToggle, onDelete, onRetry }: GarmentCardProps) {
   const theme = useTheme();
   const processing = garment.status === 'processing';
   const failed = garment.status === 'failed';
 
   return (
     <Pressable
-      onPress={onToggle}
+      onPress={failed ? onRetry : onToggle}
       disabled={processing}
       accessibilityRole="button"
+      accessibilityLabel={failed ? `Riprova la scansione di ${garment.name}` : garment.name}
       accessibilityState={{ selected: worn, disabled: processing }}
       style={[
         styles.card,
@@ -53,7 +55,7 @@ export function GarmentCard({ garment, worn, onToggle, onDelete }: GarmentCardPr
           </View>
         ) : failed ? (
           <View style={[styles.statusStrip, { backgroundColor: theme.colors.danger }]}>
-            <Text style={styles.statusText}>Scansione fallita</Text>
+            <Text style={styles.statusText}>Tocca per riprovare</Text>
           </View>
         ) : null}
 

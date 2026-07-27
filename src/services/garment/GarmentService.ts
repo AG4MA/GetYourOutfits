@@ -7,6 +7,11 @@ export interface ScanRequest {
   slot: WardrobeSlot;
 }
 
+/** Opzioni comuni alle chiamate, utili per annullare upload/polling allo smontaggio. */
+export interface GarmentRequestOptions {
+  signal?: AbortSignal;
+}
+
 /**
  * Un capo appena scattato ma non ancora elaborato: entra subito in armadio
  * con status 'processing', così l'utente non aspetta davanti a uno spinner.
@@ -20,15 +25,21 @@ export type PendingGarment = Garment & { status: 'processing' };
  */
 export interface GarmentService {
   /**
+   * Reidrata eventuale stato locale del service. Il remoto non ne ha bisogno;
+   * il mock lo usa per riprendere job persistiti dopo un riavvio dell'app.
+   */
+  resume?(garment: PendingGarment): void;
+
+  /**
    * Avvia la digitalizzazione: registra il capo (status 'processing') e
    * restituisce l'oggetto ottimistico da mostrare subito.
    */
-  scan(req: ScanRequest): Promise<PendingGarment>;
+  scan(req: ScanRequest, options?: GarmentRequestOptions): Promise<PendingGarment>;
 
   /**
    * Recupera lo stato aggiornato di un capo in elaborazione. La ricostruzione
    * 3D è asincrona (secondi/minuti su GPU): l'app fa polling finché è 'ready'
    * o 'failed'. Restituisce il capo con modelUri e colori valorizzati.
    */
-  poll(garmentId: string): Promise<Garment>;
+  poll(garmentId: string, options?: GarmentRequestOptions): Promise<Garment>;
 }

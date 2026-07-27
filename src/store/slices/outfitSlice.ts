@@ -3,6 +3,7 @@ import type { StateCreator } from 'zustand';
 import type { Outfit, OutfitPlan } from '@/domain/types';
 import { createId } from '@/utils/id';
 
+import { normalizePlan, normalizeWorn } from '../integrity';
 import type { AppState } from '../types';
 
 /** Outfit garantito con pianificazione (usato dall'agenda). */
@@ -29,9 +30,9 @@ export const createOutfitSlice: StateCreator<AppState, [], [], OutfitSlice> = (
   saveCurrentOutfit: ({ name, plan = null }) => {
     const outfit: Outfit = {
       id: createId('o_'),
-      name,
-      worn: { ...get().worn },
-      plan,
+      name: name.trim(),
+      worn: normalizeWorn(get().worn, get().garments),
+      plan: normalizePlan(plan),
       createdAt: new Date().toISOString(),
     };
     set((s) => ({ outfits: [outfit, ...s.outfits] }));
@@ -40,7 +41,9 @@ export const createOutfitSlice: StateCreator<AppState, [], [], OutfitSlice> = (
 
   updateOutfitPlan: (id, plan) =>
     set((s) => ({
-      outfits: s.outfits.map((o) => (o.id === id ? { ...o, plan } : o)),
+      outfits: s.outfits.map((o) =>
+        o.id === id ? { ...o, plan: normalizePlan(plan) } : o,
+      ),
     })),
 
   removeOutfit: (id) =>

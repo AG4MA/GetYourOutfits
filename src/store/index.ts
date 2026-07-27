@@ -6,6 +6,7 @@ import { persistentStorage } from '@/services/storage';
 import { createAvatarSlice } from './slices/avatarSlice';
 import { createOutfitSlice } from './slices/outfitSlice';
 import { createWardrobeSlice } from './slices/wardrobeSlice';
+import { normalizePersistedState } from './integrity';
 import type { AppState } from './types';
 
 /**
@@ -21,8 +22,13 @@ export const useAppStore = create<AppState>()(
     }),
     {
       name: 'gyo-store-v1',
-      version: 1,
+      version: 2,
       storage: createJSONStorage(() => persistentStorage),
+      migrate: (persistedState) => normalizePersistedState(persistedState),
+      merge: (persistedState, currentState) => ({
+        ...currentState,
+        ...normalizePersistedState(persistedState),
+      }),
       partialize: (s) => ({
         garments: s.garments,
         initialized: s.initialized,

@@ -15,9 +15,31 @@ npx expo install --fix   # allinea le versioni native alla SDK installata
 npx expo start           # poi 'i' (iOS), 'a' (Android) o QR con Expo Go
 ```
 
+Per il browser è disponibile anche `npm run web`. Prima di una release:
+
+```bash
+npm run typecheck
+npm run lint
+npm test -- --runInBand
+npx expo-doctor
+```
+
 L'app parte in **modalità mock** (`EXPO_PUBLIC_USE_MOCK_BACKEND=true`): funziona
 end-to-end senza backend né GPU, con un armadio di capi campione. Copia
 `.env.example` in `.env.local` per cambiare configurazione.
+
+## I cinque fronti del prodotto
+
+1. **Foto → capo digitale** — scatto o galleria, ridimensionamento, copia
+   persistente, asset indossabile immediato e pipeline asincrona verso il 3D.
+2. **Dressing room** — una stanza mobile-first in cui comporre il look e vedere
+   subito lo stato degli slot.
+3. **Avatar** — corporatura, incarnato e capelli personalizzabili; rendering
+   coerente dei layer dal capo interno a quello esterno.
+4. **Swap** — un capo per slot: toccarne un altro della stessa categoria lo
+   sostituisce, ritoccarlo lo rimuove.
+5. **Salvataggio** — armadio, avatar, look corrente, outfit completi e agenda
+   persistono tra una sessione e l'altra.
 
 ## Architettura
 
@@ -58,26 +80,30 @@ Due implementazioni intercambiabili, scelte da `env.useMockBackend`:
 | | File | Uso |
 |---|---|---|
 | **Mock** | [`MockGarmentService`](src/services/garment/MockGarmentService.ts) | Simula l'elaborazione async in-app. Sviluppo, demo, test. |
-| **Remote** | [`RemoteGarmentService`](src/services/garment/RemoteGarmentService.ts) | Chiama l'API reale. Endpoint da implementare backend-side. |
+| **Remote** | [`RemoteGarmentService`](src/services/garment/RemoteGarmentService.ts) | Upload multipart e polling dell'API reale. |
 
 La UI dipende **solo** dall'interfaccia: sostituire il mock con la GPU vera non
 richiede di toccare nessuna schermata.
 
-**Endpoint backend attesi** (da implementare):
+**Endpoint backend attesi** (il client è già collegato; il servizio GPU va distribuito separatamente):
 ```
 POST /v1/garments/scan   multipart(photo,name,slot)  -> { garment }
 GET  /v1/garments/:id                                  -> { garment }
 ```
 
-## Stato
+## Stato del prodotto
 
-- ✅ App completa e navigabile: armadio, avatar (capelli/colore/incarnato +
-  altezza/peso), vesti l'omino, salva/condividi/pianifica outfit, agenda.
-- ✅ Persistenza locale, tema chiaro/scuro, dominio tipizzato.
-- 🔜 Backend foto→3D reale (oggi mock).
-- 🔜 Condivisione come immagine del look (serve `react-native-view-shot`; oggi
-  condivide un testo).
-- 🔜 Avatar 3D vero (oggi SVG procedurale).
+- ✅ MVP mobile completo e navigabile: armadio, avatar, composizione, salvataggio,
+  condivisione testuale, pianificazione e agenda.
+- ✅ Foto ridimensionate e conservate nello storage persistente dell'app;
+  scansioni sospese riprese alla riapertura e ritentabili in caso di errore.
+- ✅ Modalità mock end-to-end, client remoto multipart pronto, tema chiaro/scuro,
+  dominio tipizzato, lint e test automatici.
+- ✅ Build Expo Go e web, senza dipendenze native esterne a Expo Go.
+
+Il confine dell'MVP è intenzionale: il rendering è un avatar SVG procedurale e
+la ricostruzione 3D reale richiede il backend GPU indicato sopra. La
+condivisione invia oggi la descrizione del look, non un'immagine renderizzata.
 
 ## Prototipo
 

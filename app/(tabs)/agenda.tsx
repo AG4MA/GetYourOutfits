@@ -7,6 +7,7 @@ import type { Outfit, OutfitPlan } from '@/domain/types';
 import { AvatarView } from '@/features/avatar/AvatarView';
 import { useAppStore } from '@/store';
 import { useTheme } from '@/theme/ThemeProvider';
+import { dateAtLocalNoon, isValidIsoDate } from '@/utils/date';
 
 type PlannedOutfit = Outfit & { plan: OutfitPlan };
 
@@ -25,7 +26,10 @@ export default function AgendaScreen() {
   const planned = useMemo<PlannedOutfit[]>(
     () =>
       outfits
-        .filter((o): o is PlannedOutfit => o.plan != null)
+        .filter(
+          (o): o is PlannedOutfit =>
+            o.plan != null && isValidIsoDate(o.plan.date),
+        )
         .sort((a, b) => a.plan.date.localeCompare(b.plan.date)),
     [outfits],
   );
@@ -33,7 +37,7 @@ export default function AgendaScreen() {
   const today = startOfToday();
 
   return (
-    <Screen>
+    <Screen title="Agenda" subtitle="I look che hai pianificato">
       {planned.length === 0 ? (
         <EmptyState
           title="Niente in programma"
@@ -42,7 +46,7 @@ export default function AgendaScreen() {
       ) : (
         <ScrollView contentContainerStyle={styles.content} showsVerticalScrollIndicator={false}>
           {planned.map((o) => {
-            const d = new Date(`${o.plan.date}T12:00:00`);
+            const d = dateAtLocalNoon(o.plan.date)!;
             const past = d.getTime() < today;
             const day = d.getDate();
             const month = d

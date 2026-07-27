@@ -14,7 +14,7 @@ import { Chip } from '@/components/Chip';
 import { Screen } from '@/components/Screen';
 import { SLOT_LABEL } from '@/domain/labels';
 import { WARDROBE_SLOTS, type WardrobeSlot } from '@/domain/types';
-import { AvatarView } from '@/features/avatar/AvatarView';
+import { DressingRoom } from '@/features/avatar/DressingRoom';
 import { hasAnyWorn, wornGarments } from '@/features/outfits/helpers';
 import { OutfitFormModal } from '@/features/outfits/OutfitFormModal';
 import { AddGarmentModal } from '@/features/wardrobe/AddGarmentModal';
@@ -23,6 +23,7 @@ import { useGarmentScanner } from '@/features/wardrobe/useGarmentScanner';
 import { useImagePicker } from '@/features/wardrobe/useImagePicker';
 import { useAppStore } from '@/store';
 import { useTheme } from '@/theme/ThemeProvider';
+import { persistGarmentPhoto, removePersistedPhoto } from '@/utils/photo';
 
 type Filter = 'all' | WardrobeSlot;
 
@@ -43,6 +44,7 @@ export default function WardrobeScreen() {
   const [filter, setFilter] = useState<Filter>('all');
   const [pendingPhoto, setPendingPhoto] = useState<string | null>(null);
   const [saveVisible, setSaveVisible] = useState(false);
+  const [adding, setAdding] = useState(false);
 
   const visibleGarments = useMemo(
     () => (filter === 'all' ? garments : garments.filter((g) => g.slot === filter)),
@@ -51,30 +53,73 @@ export default function WardrobeScreen() {
 
   const wornList = wornGarments(worn, resolve);
 
+  const acquirePhoto = async (getPhoto: () => Promise<string | null>) => {
+    try {
+      const uri = await getPhoto();
+      if (uri) setPendingPhoto(uri);
+    } catch {
+      Alert.alert('Foto non disponibile', 'Non sono riuscito a preparare la foto. Riprova.');
+    }
+  };
+
   const startAdd = () => {
     Alert.alert('Aggiungi capo', 'Da dove prendo la foto?', [
       {
         text: 'Fotocamera',
-        onPress: async () => {
-          const uri = await captureFromCamera();
-          if (uri) setPendingPhoto(uri);
-        },
+        onPress: () => acquirePhoto(captureFromCamera),
       },
       {
         text: 'Galleria',
-        onPress: async () => {
-          const uri = await pickFromLibrary();
-          if (uri) setPendingPhoto(uri);
-        },
+        onPress: () => acquirePhoto(pickFromLibrary),
       },
       { text: 'Annulla', style: 'cancel' },
     ]);
   };
 
+  const addGarment = async (input: { name: string; slot: WardrobeSlot }) => {
+    if (!pendingPhoto || adding) return;
+    setAdding(true);
+    let storedPhoto: string | null = null;
+    try {
+      storedPhoto = await persistGarmentPhoto(pendingPhoto);
+      await scan({ photoUri: storedPhoto, ...input });
+      setPendingPhoto(null);
+    } catch {
+      if (storedPhoto) removePersistedPhoto(storedPhoto);
+      Alert.alert(
+        'Scansione non avviata',
+        'Il capo non è stato aggiunto. Controlla la connessione e riprova.',
+      );
+    } finally {
+      setAdding(false);
+    }
+  };
+
+  const retryGarment = async (garment: (typeof garments)[number]) => {
+    try {
+      await scan({
+        photoUri: garment.photoUri,
+        name: garment.name,
+        slot: garment.slot,
+      });
+      removeGarment(garment.id);
+    } catch {
+      Alert.alert('Riprova più tardi', 'Non sono riuscito a riavviare la scansione.');
+    }
+  };
+
   const confirmDelete = (id: string, name: string) => {
     Alert.alert('Eliminare capo', `Vuoi eliminare "${name}" dall'armadio?`, [
       { text: 'Annulla', style: 'cancel' },
-      { text: 'Elimina', style: 'destructive', onPress: () => removeGarment(id) },
+      {
+        text: 'Elimina',
+        style: 'destructive',
+        onPress: () => {
+          const garment = garments.find((item) => item.id === id);
+          if (garment) removePersistedPhoto(garment.photoUri);
+          removeGarment(id);
+        },
+      },
     ]);
   };
 
@@ -95,10 +140,19 @@ export default function WardrobeScreen() {
   ];
 
   return (
-    <Screen>
+    <Screen
+      title="Il tuo armadio"
+      subtitle={`${garments.length} ${garments.length === 1 ? 'capo' : 'capi'} · tocca per provare`}
+    >
       <ScrollView contentContainerStyle={styles.content} showsVerticalScrollIndicator={false}>
         <View style={styles.stage}>
-          <AvatarView avatar={avatar} worn={worn} resolve={resolve} size={200} idPrefix="stage" />
+          <DressingRoom
+            avatar={avatar}
+            worn={worn}
+            resolve={resolve}
+            idPrefix="stage"
+            variant="compact"
+          />
         </View>
 
         <ScrollView
@@ -128,7 +182,13 @@ export default function WardrobeScreen() {
 
         <View style={styles.actions}>
           <View style={styles.actionItem}>
-            <Button label="Salva outfit" onPress={() => (hasAnyWorn(worn) ? setSaveVisible(true) : share())} />
+            <Button
+              label="Salva outfit"
+              onPress={() => {
+                if (hasAnyWorn(worn)) setSaveVisible(true);
+                else Alert.alert('Prima vesti l’omino', 'Tocca qualche capo per comporre un look.');
+              }}
+            />
           </View>
           <View style={styles.actionItem}>
             <Button label="Condividi" variant="secondary" onPress={share} />
@@ -163,6 +223,7 @@ export default function WardrobeScreen() {
                 worn={worn[g.slot] === g.id}
                 onToggle={() => toggleWear(g.slot, g.id)}
                 onDelete={() => confirmDelete(g.id, g.name)}
+                onRetry={() => retryGarment(g)}
               />
             </View>
           ))}
@@ -170,21 +231,21 @@ export default function WardrobeScreen() {
       </ScrollView>
 
       <AddGarmentModal
+        key={pendingPhoto ?? 'closed'}
         visible={pendingPhoto != null}
         photoUri={pendingPhoto}
         onCancel={() => setPendingPhoto(null)}
-        onConfirm={({ name, slot }) => {
-          if (pendingPhoto) scan({ photoUri: pendingPhoto, name, slot });
-          setPendingPhoto(null);
-        }}
+        submitting={adding}
+        onConfirm={addGarment}
       />
 
       <OutfitFormModal
+        key={saveVisible ? 'save-open' : 'save-closed'}
         visible={saveVisible}
         mode="save"
         onCancel={() => setSaveVisible(false)}
         onSubmitForm={({ name, plan }) => {
-          saveCurrentOutfit({ name: name || 'Nuovo outfit', plan });
+          saveCurrentOutfit({ name: name || `Outfit ${useAppStore.getState().outfits.length + 1}`, plan });
           setSaveVisible(false);
         }}
       />
@@ -203,9 +264,9 @@ const styles = StyleSheet.create({
   actionItem: { flex: 1 },
   filters: { gap: 6, paddingBottom: 12 },
   grid: { flexDirection: 'row', flexWrap: 'wrap', gap: 10 },
-  gridItem: { width: '31.5%' },
+  gridItem: { width: '48.5%' },
   addCard: {
-    width: '31.5%',
+    width: '48.5%',
     minHeight: 150,
     borderWidth: 1.5,
     borderStyle: 'dashed',

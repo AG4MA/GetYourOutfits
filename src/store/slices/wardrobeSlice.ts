@@ -2,6 +2,7 @@ import type { StateCreator } from 'zustand';
 
 import type { Garment, WardrobeSlot } from '@/domain/types';
 
+import { normalizeWorn, withoutGarment } from '../integrity';
 import type { AppState } from '../types';
 
 export interface WardrobeSlice {
@@ -33,21 +34,48 @@ export const createWardrobeSlice: StateCreator<
     set((s) => (s.initialized ? {} : { garments: seed, initialized: true })),
 
   addGarment: (garment) =>
-    set((s) => ({ garments: [garment, ...s.garments] })),
+    set((s) => {
+      const garments = [
+        garment,
+        ...s.garments.filter((item) => item.id !== garment.id),
+      ];
+      return {
+        garments,
+        worn: normalizeWorn(s.worn, garments),
+        outfits: s.outfits.map((outfit) => ({
+          ...outfit,
+          worn: normalizeWorn(outfit.worn, garments),
+        })),
+      };
+    }),
 
   patchGarment: (id, patch) =>
-    set((s) => ({
-      garments: s.garments.map((g) => (g.id === id ? { ...g, ...patch } : g)),
-    })),
+    set((s) => {
+      const garments = s.garments.map((garment) =>
+        garment.id === id ? { ...garment, ...patch, id } : garment,
+      );
+      return {
+        garments,
+        worn: normalizeWorn(s.worn, garments),
+        outfits: s.outfits.map((outfit) => ({
+          ...outfit,
+          worn: normalizeWorn(outfit.worn, garments),
+        })),
+      };
+    }),
 
   removeGarment: (id) =>
     set((s) => {
       // Se il capo era indossato, libera lo slot corrispondente.
-      const worn = { ...s.worn };
-      for (const slot of Object.keys(worn) as WardrobeSlot[]) {
-        if (worn[slot] === id) worn[slot] = null;
-      }
-      return { garments: s.garments.filter((g) => g.id !== id), worn };
+      const worn = withoutGarment(s.worn, id);
+      return {
+        garments: s.garments.filter((g) => g.id !== id),
+        worn,
+        outfits: s.outfits.map((outfit) => ({
+          ...outfit,
+          worn: withoutGarment(outfit.worn, id),
+        })),
+      };
     }),
 
   garmentById: (id) =>

@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useState } from 'react';
 import { Modal, StyleSheet, Text, TextInput, View } from 'react-native';
 
 import { Button } from '@/components/Button';
@@ -6,6 +6,7 @@ import { Chip } from '@/components/Chip';
 import { SectionHeader } from '@/components/SectionHeader';
 import type { OutfitPlan } from '@/domain/types';
 import { useTheme } from '@/theme/ThemeProvider';
+import { isValidIsoDate, localIsoDate } from '@/utils/date';
 
 export interface OutfitFormResult {
   name: string;
@@ -21,16 +22,6 @@ interface OutfitFormModalProps {
   onSubmitForm: (result: OutfitFormResult) => void;
 }
 
-/** Data odierna in formato YYYY-MM-DD nel fuso locale. */
-function isoDate(offsetDays = 0): string {
-  const d = new Date();
-  d.setDate(d.getDate() + offsetDays);
-  const p = (n: number) => String(n).padStart(2, '0');
-  return `${d.getFullYear()}-${p(d.getMonth() + 1)}-${p(d.getDate())}`;
-}
-
-const DATE_RE = /^\d{4}-\d{2}-\d{2}$/;
-
 export function OutfitFormModal({
   visible,
   mode,
@@ -44,14 +35,6 @@ export function OutfitFormModal({
   const [date, setDate] = useState(initialPlan?.date ?? '');
   const [event, setEvent] = useState(initialPlan?.event ?? '');
 
-  useEffect(() => {
-    if (visible) {
-      setName(initialName);
-      setDate(initialPlan?.date ?? '');
-      setEvent(initialPlan?.event ?? '');
-    }
-  }, [visible, initialName, initialPlan]);
-
   const inputStyle = [
     styles.input,
     {
@@ -62,10 +45,14 @@ export function OutfitFormModal({
     },
   ];
 
-  const dateValid = date === '' || DATE_RE.test(date);
+  const dateValid = date === '' || isValidIsoDate(date);
+  const removingPlan = mode === 'plan' && initialPlan != null && date === '';
+  const canSubmit =
+    dateValid &&
+    (mode === 'save' || isValidIsoDate(date) || removingPlan);
 
   const submit = () => {
-    const plan = DATE_RE.test(date)
+    const plan = isValidIsoDate(date)
       ? { date, event: event.trim() || undefined }
       : null;
     onSubmitForm({ name: name.trim(), plan });
@@ -103,9 +90,13 @@ export function OutfitFormModal({
               title={mode === 'save' ? 'Per un giorno (opzionale)' : 'Giorno'}
             />
             <View style={styles.quickRow}>
-              <Chip label="Oggi" selected={date === isoDate(0)} onPress={() => setDate(isoDate(0))} />
-              <Chip label="Domani" selected={date === isoDate(1)} onPress={() => setDate(isoDate(1))} />
-              <Chip label="Nessuno" selected={date === ''} onPress={() => setDate('')} />
+              <Chip label="Oggi" selected={date === localIsoDate(0)} onPress={() => setDate(localIsoDate(0))} />
+              <Chip label="Domani" selected={date === localIsoDate(1)} onPress={() => setDate(localIsoDate(1))} />
+              <Chip
+                label={mode === 'plan' ? 'Rimuovi' : 'Nessuno'}
+                selected={date === ''}
+                onPress={() => setDate('')}
+              />
             </View>
             <TextInput
               value={date}
@@ -113,6 +104,8 @@ export function OutfitFormModal({
               placeholder="AAAA-MM-GG"
               placeholderTextColor={theme.colors.textMuted}
               autoCapitalize="none"
+              keyboardType="numbers-and-punctuation"
+              maxLength={10}
               style={[
                 ...inputStyle,
                 !dateValid && { borderColor: theme.colors.danger },
@@ -125,17 +118,19 @@ export function OutfitFormModal({
             ) : null}
           </View>
 
-          <View style={styles.field}>
-            <SectionHeader title="Evento (opzionale)" />
-            <TextInput
-              value={event}
-              onChangeText={setEvent}
-              placeholder="Es. Cena con Marta"
-              placeholderTextColor={theme.colors.textMuted}
-              maxLength={40}
-              style={inputStyle}
-            />
-          </View>
+          {isValidIsoDate(date) ? (
+            <View style={styles.field}>
+              <SectionHeader title="Evento (opzionale)" />
+              <TextInput
+                value={event}
+                onChangeText={setEvent}
+                placeholder="Es. Cena con Marta"
+                placeholderTextColor={theme.colors.textMuted}
+                maxLength={40}
+                style={inputStyle}
+              />
+            </View>
+          ) : null}
 
           <View style={styles.actions}>
             <View style={styles.actionItem}>
@@ -143,8 +138,8 @@ export function OutfitFormModal({
             </View>
             <View style={styles.actionItem}>
               <Button
-                label={mode === 'save' ? 'Salva' : 'Pianifica'}
-                disabled={!dateValid || (mode === 'plan' && !DATE_RE.test(date))}
+                label={mode === 'save' ? 'Salva' : removingPlan ? 'Rimuovi data' : 'Pianifica'}
+                disabled={!canSubmit}
                 onPress={submit}
               />
             </View>

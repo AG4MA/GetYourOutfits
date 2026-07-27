@@ -12,4 +12,9 @@ export const garmentService: GarmentService = env.useMockBackend
   ? new MockGarmentService()
   : new RemoteGarmentService();
 
-export type { GarmentService, ScanRequest, PendingGarment } from './GarmentService';
+export type {
+  GarmentRequestOptions,
+  GarmentService,
+  ScanRequest,
+  PendingGarment,
+} from './GarmentService';

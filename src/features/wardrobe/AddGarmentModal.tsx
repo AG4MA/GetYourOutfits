@@ -1,5 +1,5 @@
 import { Image } from 'expo-image';
-import { useEffect, useState } from 'react';
+import { useState } from 'react';
 import {
   Modal,
   StyleSheet,
@@ -20,6 +20,7 @@ interface AddGarmentModalProps {
   photoUri: string | null;
   onCancel: () => void;
   onConfirm: (input: { name: string; slot: WardrobeSlot }) => void;
+  submitting?: boolean;
 }
 
 export function AddGarmentModal({
@@ -27,17 +28,11 @@ export function AddGarmentModal({
   photoUri,
   onCancel,
   onConfirm,
+  submitting = false,
 }: AddGarmentModalProps) {
   const theme = useTheme();
   const [name, setName] = useState('');
   const [slot, setSlot] = useState<WardrobeSlot>('top');
-
-  useEffect(() => {
-    if (visible) {
-      setName('');
-      setSlot('top');
-    }
-  }, [visible]);
 
   return (
     <Modal visible={visible} animationType="slide" transparent onRequestClose={onCancel}>
@@ -94,11 +89,17 @@ export function AddGarmentModal({
 
           <View style={styles.actions}>
             <View style={styles.actionItem}>
-              <Button label="Annulla" variant="secondary" onPress={onCancel} />
+              <Button
+                label="Annulla"
+                variant="secondary"
+                disabled={submitting}
+                onPress={onCancel}
+              />
             </View>
             <View style={styles.actionItem}>
               <Button
                 label="Aggiungi"
+                loading={submitting}
                 onPress={() =>
                   onConfirm({ name: name.trim() || SLOT_LABEL[slot], slot })
                 }
