@@ -8,6 +8,7 @@ import { ArtifactProcessor } from '../src/artifact-processor.js';
 import { buildApp } from '../src/app.js';
 import type { BackendConfig } from '../src/config.js';
 import type { ReconstructionProvider } from '../src/domain.js';
+import { ProviderError } from '../src/errors.js';
 import { makeGlbNativeSafe } from '../src/glb-native-safe.js';
 import { KiriProvider } from '../src/kiri-provider.js';
 import { JobRepository } from '../src/repository.js';
@@ -131,6 +132,42 @@ test('KIRI adapter invia il video col preset fidelity-first senza esporre la chi
   });
   assert.deepEqual(submitted, { providerTaskId: 'kiri-job-1' });
   assert.equal(observedAuthorization, 'Bearer test-only-key');
+});
+
+test('KIRI adapter accetta entrambe le varianti supportate di success code', async () => {
+  for (const code of [0, 200]) {
+    const provider = new KiriProvider(
+      'test-only-key',
+      'https://api.kiriengine.app/api/v1/open',
+      (async () => new Response(
+        JSON.stringify({ code, msg: 'success', ok: true, data: { status: 2 } }),
+        { status: 200, headers: { 'content-type': 'application/json' } },
+      )) as typeof fetch,
+    );
+
+    assert.equal(await provider.getStatus(`kiri-job-${code}`), 'succeeded');
+  }
+});
+
+test('KIRI adapter rifiuta un provider code diverso da 0 e 200', async () => {
+  const provider = new KiriProvider(
+    'test-only-key',
+    'https://api.kiriengine.app/api/v1/open',
+    (async () => new Response(
+      JSON.stringify({ code: 201, msg: 'provider rejected', ok: true, data: { status: 2 } }),
+      { status: 200, headers: { 'content-type': 'application/json' } },
+    )) as typeof fetch,
+  );
+
+  await assert.rejects(
+    () => provider.getStatus('kiri-job-error'),
+    (error: unknown) => {
+      assert.ok(error instanceof ProviderError);
+      assert.equal(error.code, 'KIRI_REQUEST_FAILED');
+      assert.deepEqual(error.details, { httpStatus: 200, providerCode: 201 });
+      return true;
+    },
+  );
 });
 
 function makeFixtureGlb(texture: Buffer): Buffer {

@@ -27,6 +27,8 @@ const KIRI_STATUS: Record<number, ProviderState> = {
   4: 'expired',
 };
 
+const KIRI_SUCCESS_CODES = new Set([0, 200]);
+
 export class KiriProvider implements ReconstructionProvider {
   readonly name = 'kiri' as const;
 
@@ -152,7 +154,12 @@ export class KiriProvider implements ReconstructionProvider {
         'KIRI_BAD_RESPONSE',
       );
     }
-    if (!response.ok || body.ok !== true || body.code !== 0) {
+    if (
+      !response.ok ||
+      body.ok !== true ||
+      body.code === undefined ||
+      !KIRI_SUCCESS_CODES.has(body.code)
+    ) {
       throw new ProviderError(
         body.msg?.trim() || `Richiesta KIRI fallita (${response.status}).`,
         'KIRI_REQUEST_FAILED',
