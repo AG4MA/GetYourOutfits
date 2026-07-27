@@ -22,7 +22,7 @@ export const useAppStore = create<AppState>()(
     }),
     {
       name: 'gyo-store-v1',
-      version: 4,
+      version: 5,
       storage: createJSONStorage(() => persistentStorage),
       migrate: (persistedState) => normalizePersistedState(persistedState),
       merge: (persistedState, currentState) => ({
@@ -33,6 +33,7 @@ export const useAppStore = create<AppState>()(
         garments: s.garments,
         garmentDrafts: s.garmentDrafts,
         initialized: s.initialized,
+        wardrobeSeedVersion: s.wardrobeSeedVersion,
         avatar: s.avatar,
         worn: s.worn,
         outfits: s.outfits,

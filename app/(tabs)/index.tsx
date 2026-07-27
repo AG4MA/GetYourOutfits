@@ -13,6 +13,8 @@ import type { AvatarEnvironment } from '@/features/avatar/Avatar3D';
 import { DressingRoom } from '@/features/avatar/DressingRoom';
 import { hasAnyWorn, wornGarments } from '@/features/outfits/helpers';
 import { OutfitFormModal } from '@/features/outfits/OutfitFormModal';
+import { DemoGarmentPreview } from '@/features/wardrobe/DemoGarmentPreview';
+import { isDemoGarment } from '@/features/wardrobe/seed';
 import { hasRealGarmentPresentation } from '@/services/garment/assetReadiness';
 import { useAppStore } from '@/store';
 import { useTheme } from '@/theme/ThemeProvider';
@@ -31,7 +33,9 @@ const ENVIRONMENTS: readonly {
 
 function GarmentImage({ garment, style }: { garment: Garment; style: object }) {
   const theme = useTheme();
-  return hasRealGarmentPresentation(garment) ? (
+  return isDemoGarment(garment) ? (
+    <DemoGarmentPreview garment={garment} style={style} compact />
+  ) : hasRealGarmentPresentation(garment) ? (
     <Image
       source={{ uri: garment.assetPreview.thumbnailUri }}
       style={[style, { backgroundColor: theme.colors.surfaceAlt }]}
@@ -62,10 +66,13 @@ export default function HomeScreen() {
 
   const wornList = wornGarments(worn, resolve);
   const lookHasItems = hasAnyWorn(worn);
+  const demoCount = garments.filter(isDemoGarment).length;
   const visibleGarments = useMemo(
     () =>
       (filter === 'all' ? garments : garments.filter((garment) => garment.slot === filter)).filter(
-        (garment) => garment.status === 'ready' && hasRealGarmentPresentation(garment),
+        (garment) =>
+          garment.status === 'ready' &&
+          (hasRealGarmentPresentation(garment) || isDemoGarment(garment)),
       ),
     [filter, garments],
   );
@@ -291,6 +298,12 @@ export default function HomeScreen() {
           })}
         </ScrollView>
 
+        {demoCount ? (
+          <Text style={[styles.presetNotice, { color: theme.colors.textMuted }]}>
+            PRESET AVATAR · cambiano il colore delle mesh outfit incluse; non sono scansioni.
+          </Text>
+        ) : null}
+
         {visibleGarments.length ? (
           <ScrollView
             horizontal
@@ -486,6 +499,7 @@ const styles = StyleSheet.create({
   },
   filterLabel: { fontSize: 10, fontWeight: '800' },
   quickList: { gap: 8, paddingRight: 14, paddingBottom: 3 },
+  presetNotice: { marginBottom: 8, fontSize: 8, lineHeight: 12, fontWeight: '800', letterSpacing: 0.3 },
   quickCard: {
     width: 84,
     minHeight: 116,

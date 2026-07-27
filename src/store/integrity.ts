@@ -12,6 +12,7 @@ import type {
   WornGarments,
 } from '@/domain/types';
 import { EMPTY_WORN, WARDROBE_SLOTS } from '@/domain/types';
+import { isDemoGarment } from '@/features/wardrobe/seed';
 import {
   parseGarmentEnvelope,
   type DigitalGarment,
@@ -208,7 +209,7 @@ export function normalizeWorn(
     if (
       garment?.slot === slot &&
       garment.status === 'ready' &&
-      hasRealGarmentPresentation(garment)
+      (hasRealGarmentPresentation(garment) || isDemoGarment(garment))
     ) {
       result[slot] = garment.id;
     }
@@ -303,6 +304,7 @@ export interface PersistedAppState {
   garments: Garment[];
   garmentDrafts: GarmentDraft[];
   initialized: boolean;
+  wardrobeSeedVersion: number;
   avatar: Avatar;
   worn: WornGarments;
   outfits: Outfit[];
@@ -313,7 +315,9 @@ export function normalizePersistedState(value: unknown): PersistedAppState {
   const source = isRecord(value) ? value : {};
   const allGarments = normalizeGarments(source.garments);
   const garments = allGarments.filter(
-    (garment) => garment.status === 'ready' && hasRealGarmentPresentation(garment),
+    (garment) =>
+      garment.status === 'ready' &&
+      (hasRealGarmentPresentation(garment) || isDemoGarment(garment)),
   );
   const publishedIds = new Set(garments.map((garment) => garment.id));
   const garmentDrafts = normalizeGarmentDrafts(
@@ -325,6 +329,12 @@ export function normalizePersistedState(value: unknown): PersistedAppState {
     garments,
     garmentDrafts,
     initialized: source.initialized === true && Array.isArray(source.garments),
+    wardrobeSeedVersion:
+      typeof source.wardrobeSeedVersion === 'number' &&
+      Number.isInteger(source.wardrobeSeedVersion) &&
+      source.wardrobeSeedVersion >= 0
+        ? source.wardrobeSeedVersion
+        : 0,
     avatar: normalizeAvatar(source.avatar),
     worn: normalizeWorn(source.worn, garments),
     outfits: normalizeOutfits(source.outfits, garments),

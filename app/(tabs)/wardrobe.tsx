@@ -24,8 +24,10 @@ import { acquireThenCommitReplacement } from '@/features/capture/deferredReplace
 import { Avatar3D } from '@/features/avatar/Avatar3D';
 import { AddGarmentModal } from '@/features/wardrobe/AddGarmentModal';
 import { GarmentCard } from '@/features/wardrobe/GarmentCard';
+import { isDemoGarment } from '@/features/wardrobe/seed';
 import { useGarmentScanner } from '@/features/wardrobe/useGarmentScanner';
 import { useImagePicker } from '@/features/wardrobe/useImagePicker';
+import { hasRealGarmentPresentation } from '@/services/garment/assetReadiness';
 import { useAppStore } from '@/store';
 import { useTheme } from '@/theme/ThemeProvider';
 import { persistGarmentPhoto, removePersistedPhoto } from '@/utils/photo';
@@ -66,6 +68,8 @@ export default function WardrobeScreen() {
     () => (filter === 'all' ? garments : garments.filter((garment) => garment.slot === filter)),
     [filter, garments],
   );
+  const realAssetCount = garments.filter(hasRealGarmentPresentation).length;
+  const demoCount = garments.filter(isDemoGarment).length;
   const activeDraft = activeGarmentId
     ? garmentDrafts.find((draft) => draft.garment.id === activeGarmentId)
     : undefined;
@@ -382,12 +386,18 @@ export default function WardrobeScreen() {
             </View>
             <View style={styles.darkBadge}>
               <Ionicons name="layers-outline" size={13} color="#FFFFFF" />
-              <Text style={styles.darkBadgeText}>{garments.length} ASSET</Text>
+              <Text style={styles.darkBadgeText}>{realAssetCount} ASSET 3D</Text>
             </View>
           </View>
           <View pointerEvents="none" style={styles.showcaseBottom}>
             <Text style={styles.showcaseLabel}>VISTA ARMADIO</Text>
-            <Text style={styles.showcaseHint}>I capi pronti fluttuano nello spazio 3D</Text>
+            <Text style={styles.showcaseHint}>
+              {realAssetCount
+                ? 'Solo i GLB reali fluttuano nello spazio 3D'
+                : demoCount
+                  ? `${demoCount} preset colorano le mesh outfit incluse nell’avatar`
+                  : 'Digitalizza un capo per vederlo nello spazio 3D'}
+            </Text>
           </View>
         </View>
 

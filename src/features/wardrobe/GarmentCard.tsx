@@ -7,6 +7,9 @@ import type { Garment } from '@/domain/types';
 import { hasRealGarmentPresentation } from '@/services/garment/assetReadiness';
 import { useTheme } from '@/theme/ThemeProvider';
 
+import { DemoGarmentPreview } from './DemoGarmentPreview';
+import { isDemoGarment } from './seed';
+
 interface GarmentCardProps {
   garment: Garment;
   worn: boolean;
@@ -27,9 +30,12 @@ export function GarmentCard({
   const theme = useTheme();
   const processing = garment.status === 'processing';
   const failed = garment.status === 'failed';
+  const demo = isDemoGarment(garment);
   const publishable = garment.status === 'ready' && hasRealGarmentPresentation(garment);
-  const assetFailure = garment.status === 'ready' && !publishable;
-  const statusLabel = processing
+  const assetFailure = garment.status === 'ready' && !publishable && !demo;
+  const statusLabel = demo
+    ? 'PRESET AVATAR'
+    : processing
     ? 'GENERAZIONE 3D'
     : failed
       ? 'DA RIACQUISIRE'
@@ -38,16 +44,24 @@ export function GarmentCard({
         : 'ASSET 3D';
 
   const openMenu = () => {
-    const primaryAction = failed || assetFailure
+    const primaryAction = demo
+      ? null
+      : failed || assetFailure
       ? { text: 'Rifai acquisizione', onPress: onRetry }
       : processing
         ? null
         : { text: 'Apri modello 3D', onPress: onInspect };
-    Alert.alert(garment.name, `${SLOT_LABEL[garment.slot]} · ${statusLabel}`, [
+    Alert.alert(
+      garment.name,
+      demo
+        ? `${SLOT_LABEL[garment.slot]} · colora le mesh outfit reali già incluse nell’avatar. È un preset, non una scansione né una mesh inventata.`
+        : `${SLOT_LABEL[garment.slot]} · ${statusLabel}`,
+      [
       ...(primaryAction ? [primaryAction] : []),
       { text: 'Elimina dall’armadio', style: 'destructive' as const, onPress: onDelete },
       { text: 'Chiudi', style: 'cancel' as const },
-    ]);
+      ],
+    );
   };
 
   return (
@@ -66,7 +80,13 @@ export function GarmentCard({
         onPress={failed || assetFailure ? onRetry : onToggle}
         disabled={processing}
         accessibilityRole="button"
-        accessibilityLabel={failed || assetFailure ? `Riprova la scansione di ${garment.name}` : garment.name}
+        accessibilityLabel={
+          demo
+            ? `${garment.name}, capo demo non digitalizzato`
+            : failed || assetFailure
+              ? `Riprova la scansione di ${garment.name}`
+              : garment.name
+        }
         accessibilityHint={
           failed || assetFailure
             ? 'Avvia una nuova acquisizione'
@@ -83,7 +103,9 @@ export function GarmentCard({
         ]}
       >
         <View style={styles.thumbWrap}>
-          {publishable ? (
+          {demo ? (
+            <DemoGarmentPreview garment={garment} style={styles.thumb} />
+          ) : publishable ? (
             <Image
               source={{ uri: garment.assetPreview.turntablePosterUri }}
               style={styles.thumb}
@@ -135,6 +157,8 @@ export function GarmentCard({
                 {
                   backgroundColor: failed || assetFailure
                     ? theme.colors.danger
+                    : demo
+                      ? theme.colors.warning
                     : processing
                       ? theme.colors.warning
                       : worn

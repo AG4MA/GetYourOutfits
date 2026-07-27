@@ -8,6 +8,10 @@ import type {
 } from '@/domain/types';
 import type { DigitalGarment } from '@/services/garment/GarmentAssetContract';
 import {
+  isDemoGarment,
+  WARDROBE_DEMO_SEED_VERSION,
+} from '@/features/wardrobe/seed';
+import {
   hasRealGarmentPresentation,
   inspectGarmentAsset,
 } from '@/services/garment/assetReadiness';
@@ -21,6 +25,8 @@ export interface WardrobeSlice {
   garmentDrafts: GarmentDraft[];
   /** True dopo il primo popolamento: evita di re-inserire i capi campione. */
   initialized: boolean;
+  /** Versione separata per migrare una sola volta installazioni già inizializzate. */
+  wardrobeSeedVersion: number;
 
   /** Popola l'armadio con i capi campione, solo al primissimo avvio. */
   bootstrap: (seed: Garment[]) => void;
@@ -52,9 +58,33 @@ export const createWardrobeSlice: StateCreator<
   garments: [],
   garmentDrafts: [],
   initialized: false,
+  wardrobeSeedVersion: 0,
 
   bootstrap: (seed) =>
-    set((s) => (s.initialized ? {} : { garments: seed, initialized: true })),
+    set((s) => {
+      if (s.wardrobeSeedVersion >= WARDROBE_DEMO_SEED_VERSION) return {};
+      // A un cambio catalogo sostituiamo soltanto i vecchi demo. Capi reali,
+      // look e selezioni reali restano invariati; riferimenti demo obsoleti
+      // vengono ripuliti con la stessa guardia usata alla reidratazione.
+      const retainedGarments = s.garments.filter(
+        (garment) => !isDemoGarment(garment),
+      );
+      const existingIds = new Set(retainedGarments.map((garment) => garment.id));
+      const garments = [
+        ...retainedGarments,
+        ...seed.filter((garment) => !existingIds.has(garment.id)),
+      ];
+      return {
+        garments,
+        initialized: true,
+        wardrobeSeedVersion: WARDROBE_DEMO_SEED_VERSION,
+        worn: normalizeWorn(s.worn, garments),
+        outfits: s.outfits.map((outfit) => ({
+          ...outfit,
+          worn: normalizeWorn(outfit.worn, garments),
+        })),
+      };
+    }),
 
   addGarment: (garment) =>
     set((s) => {

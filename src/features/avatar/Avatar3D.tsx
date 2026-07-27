@@ -25,6 +25,7 @@ import {
   hasRealGarmentPresentation,
   isRealGarmentModelUri,
 } from '@/services/garment/assetReadiness';
+import { isDemoGarment } from '@/features/wardrobe/seed';
 
 import {
   Avatar3DRuntimeError,
@@ -39,6 +40,16 @@ import {
   type AvatarRuntimeStage,
   type ExpoGlPixelStoreContext,
 } from './avatarRuntime';
+import {
+  BundledAvatarTextureLoader,
+  configureExpoNativeGltfTextures,
+} from './avatarTextureLoader';
+import {
+  applyAvatarDemoOutfitColors,
+  collectAvatarOutfitTintTargets,
+  getAvatarDemoOutfitColors,
+  type AvatarDemoOutfitColors,
+} from './avatarOutfit';
 
 import defaultAvatarModule from '../../../assets/models/ready-player-me-default.glb';
 
@@ -117,47 +128,15 @@ const READY_PLAYER_ME_TEXTURE_URI =
   /(?:^|[/\\])ready-player-me-textures[/\\]rpm-\d{2}\.(?:jpg|png)(?:[?#].*)?$/i;
 const readyPlayerMeTextureFailures = createAvatarTextureFailureRegistry();
 
-class BundledAvatarTextureLoader extends THREE.Loader<THREE.Texture> {
-  override load(
-    url: string,
-    onLoad: (texture: THREE.Texture) => void,
-    onProgress?: (event: ProgressEvent) => void,
-    onError?: (error: unknown) => void,
-  ) {
-    const moduleSource = resolveReadyPlayerMeTexture(url);
-    if (moduleSource === undefined) {
-      const error = new Error(`Bundled avatar texture is missing: ${url}`);
-      readyPlayerMeTextureFailures.recordFailure(url, error);
-      onError?.(error);
-      return;
-    }
-
-    void resolveAvatarAssetUri(moduleSource)
-      .then((resolvedSource) => {
-        new THREE.TextureLoader(this.manager).load(
-          resolvedSource as string,
-          (texture) => {
-            readyPlayerMeTextureFailures.recordSuccess(url);
-            onLoad(texture);
-          },
-          onProgress,
-          (error) => {
-            readyPlayerMeTextureFailures.recordFailure(url, error);
-            onError?.(error);
-          },
-        );
-      })
-      .catch((error: unknown) => {
-        readyPlayerMeTextureFailures.recordFailure(url, error);
-        onError?.(error);
-      });
-  }
-}
-
 function configureReadyPlayerMeLoader(loader: GLTFLoader) {
+  if (Platform.OS === 'web') return;
+  configureExpoNativeGltfTextures(loader);
   loader.manager.addHandler(
     READY_PLAYER_ME_TEXTURE_URI,
-    new BundledAvatarTextureLoader(loader.manager),
+    new BundledAvatarTextureLoader(loader.manager, {
+      resolveModule: resolveReadyPlayerMeTexture,
+      failures: readyPlayerMeTextureFailures,
+    }),
   );
 }
 
@@ -277,7 +256,11 @@ function castAndReceive(object: THREE.Object3D) {
 }
 
 function LoadedGarment({ asset, slot }: { asset: Avatar3DAsset; slot: WardrobeSlot }) {
-  const gltf = useLoader(GLTFLoader, asset.uri as string) as GLTF;
+  const gltf = useLoader(
+    GLTFLoader,
+    asset.uri as string,
+    configureExpoNativeGltfTextures,
+  ) as GLTF;
   const prepared = useMemo(() => {
     const copy = cloneSkeleton(gltf.scene);
     const ownedMaterials: THREE.Material[] = [];
@@ -330,12 +313,14 @@ function LoadedGarment({ asset, slot }: { asset: Avatar3DAsset; slot: WardrobeSl
 function LoadedBaseAvatar({
   asset,
   hiddenSlots,
+  demoOutfitColors,
   avatar,
   onReady,
   onError,
 }: {
   asset: Avatar3DAsset;
   hiddenSlots: WardrobeSlot[];
+  demoOutfitColors: AvatarDemoOutfitColors;
   avatar: Avatar;
   onReady?: (assetUri: AvatarAssetSource) => void;
   onError?: (error: Error) => void;
@@ -400,7 +385,8 @@ function LoadedBaseAvatar({
       copy.scale.setScalar(scale);
       copy.position.set(-center.x * scale, -2.18 - bounds.min.y * scale, -center.z * scale);
     }
-    return { model: copy, ownedMaterials, heads, hairs, tintTargets };
+    const outfitTintTargets = collectAvatarOutfitTintTargets(copy);
+    return { model: copy, ownedMaterials, heads, hairs, tintTargets, outfitTintTargets };
   }, [asset.fit, gltf.scene]);
 
   useEffect(() => {
@@ -413,6 +399,10 @@ function LoadedBaseAvatar({
       if (object.name === 'Wolf3D_Glasses') object.visible = avatar.accessory === 'glasses';
     });
   }, [avatar.accessory, hiddenSlots, prepared.model]);
+
+  useEffect(() => {
+    applyAvatarDemoOutfitColors(prepared.outfitTintTargets, demoOutfitColors);
+  }, [demoOutfitColors, prepared.outfitTintTargets]);
 
   useEffect(() => {
     const faceScale: Record<Avatar['faceShape'], { x: number; z: number }> = {
@@ -521,20 +511,34 @@ function Figure({
   const stretch = THREE.MathUtils.clamp(avatar.heightCm / 175, 0.88, 1.12);
   const bmi = avatar.weightKg / ((avatar.heightCm / 100) ** 2);
   const width = THREE.MathUtils.clamp(0.92 + (bmi - 22) * 0.018, 0.82, 1.24);
+  const resolvedLayers = useMemo(() => {
+    const layers: Partial<Record<WardrobeSlot, { garment: Garment; asset: Avatar3DAsset }>> = {};
+    (Object.keys(equipment) as WardrobeSlot[]).forEach((slot) => {
+      const garment = equipment[slot];
+      if (!garment || isDemoGarment(garment) || !hasRealGarmentPresentation(garment)) return;
+      const asset = modelForGarment?.(garment) ??
+        (garment.modelUri ? { uri: garment.modelUri, fit: 'slot' as const } : undefined);
+      if (
+        !asset ||
+        (typeof asset.uri === 'string' && !isRealGarmentModelUri(asset.uri))
+      ) return;
+      layers[slot] = { garment, asset };
+    });
+    return layers;
+  }, [equipment, modelForGarment]);
   const equippedSlots = useMemo(
-    () => Object.keys(equipment) as WardrobeSlot[],
+    () => Object.keys(resolvedLayers) as WardrobeSlot[],
+    [resolvedLayers],
+  );
+  const demoOutfitColors = useMemo(
+    () => getAvatarDemoOutfitColors(equipment),
     [equipment],
   );
 
   const layer = (slot: WardrobeSlot) => {
-    const garment = equipment[slot];
-    if (!garment || !hasRealGarmentPresentation(garment)) return null;
-    const asset = modelForGarment?.(garment) ??
-      (garment.modelUri ? { uri: garment.modelUri, fit: 'slot' as const } : undefined);
-    if (
-      !asset ||
-      (typeof asset.uri === 'string' && !isRealGarmentModelUri(asset.uri))
-    ) return null;
+    const resolved = resolvedLayers[slot];
+    if (!resolved) return null;
+    const { garment, asset } = resolved;
 
     return (
       <ModelBoundary key={`${garment.id}-${asset.uri}`} fallback={null}>
@@ -552,6 +556,7 @@ function Figure({
           <LoadedBaseAvatar
             asset={baseAvatarAsset}
             hiddenSlots={equippedSlots}
+            demoOutfitColors={demoOutfitColors}
             avatar={avatar}
             onReady={onBaseReady}
             onError={onBaseError}

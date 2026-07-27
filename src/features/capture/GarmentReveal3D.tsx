@@ -21,6 +21,7 @@ import {
   patchExpoGlPixelStore,
   type ExpoGlPixelStoreContext,
 } from '@/features/avatar/avatarRuntime';
+import { configureExpoNativeGltfTextures } from '@/features/avatar/avatarTextureLoader';
 import {
   fetchAndValidateRemoteGlb,
   RemoteGlbError,
@@ -51,7 +52,7 @@ export type GarmentPreviewState = 'loading' | 'ready' | 'failed';
 export type GarmentRevealMode = 'publishable' | 'reconstruction-review';
 
 function LoadedGarment({ uri, onLoaded }: { uri: string; onLoaded: () => void }) {
-  const gltf = useLoader(GLTFLoader, uri) as GLTF;
+  const gltf = useLoader(GLTFLoader, uri, configureExpoNativeGltfTextures) as GLTF;
   const model = useMemo(() => {
     const copy = cloneSkeleton(gltf.scene);
     copy.traverse((child) => {
