@@ -17,7 +17,7 @@ export function useImagePicker() {
     const result = await ImageManipulator.manipulateAsync(
       asset.uri,
       width ? [{ resize: { width } }] : [],
-      { compress: 0.8, format: ImageManipulator.SaveFormat.JPEG },
+      { compress: 0.95, format: ImageManipulator.SaveFormat.JPEG },
     );
     return result.uri;
   }, []);
@@ -100,7 +100,8 @@ export function useImagePicker() {
     const res = await ImagePicker.launchCameraAsync({
       mediaTypes: ['videos'],
       videoMaxDuration: 30,
-      videoQuality: ImagePicker.UIImagePickerControllerQualityType.IFrame1280x720,
+      videoQuality: ImagePicker.UIImagePickerControllerQualityType.High,
+      videoExportPreset: ImagePicker.VideoExportPreset.H264_1920x1080,
     });
     if (res.canceled || !res.assets[0]) return null;
     return prepareVideo(res.assets[0]);

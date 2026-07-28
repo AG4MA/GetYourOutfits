@@ -42,14 +42,27 @@ describe('clothing capture session', () => {
     );
   });
 
-  it('accetta front singola ma dichiara il limite generativo', () => {
+  it('in modalità foto richiede fronte e retro', () => {
     const diagnostics = validateClothingCapture(session([photo('front')]));
 
-    expect(diagnostics.valid).toBe(true);
+    expect(diagnostics.valid).toBe(false);
     expect(diagnostics.captureMode).toBe('single_image_ai');
-    expect(diagnostics.warnings).toEqual(
-      expect.arrayContaining([expect.objectContaining({ code: 'single_view_only' })]),
+    expect(diagnostics.errors).toEqual(
+      expect.arrayContaining([expect.objectContaining({ code: 'back_required' })]),
     );
+    expect(diagnostics.missingRecommendedViews).toEqual(['back']);
+  });
+
+  it('accetta la coppia fronte e retro senza richiedere fotografie laterali', () => {
+    const diagnostics = validateClothingCapture(session([photo('front'), photo('back')]));
+
+    expect(diagnostics).toMatchObject({
+      valid: true,
+      captureMode: 'multi_view',
+      completedViews: ['front', 'back'],
+      missingRecommendedViews: [],
+      errors: [],
+    });
   });
 
   it('blocca immagini piccole, URI duplicati e viste duplicate', () => {
@@ -65,13 +78,8 @@ describe('clothing capture session', () => {
     );
   });
 
-  it('costruisce uno ScanRequest multi_view ordinato', () => {
-    const capture = session([
-      photo('detail'),
-      photo('right'),
-      photo('front'),
-      photo('back'),
-    ]);
+  it('costruisce uno ScanRequest multi_view con fronte e retro', () => {
+    const capture = session([photo('front'), photo('back')]);
 
     expect(buildClothingScanRequest(capture, { name: ' Giacca ', slot: 'jacket' })).toEqual({
       clientRequestId: `capture_test:${NOW}`,
@@ -81,8 +89,6 @@ describe('clothing capture session', () => {
       captureMode: 'multi_view',
       additionalPhotos: [
         { uri: 'file:///capture/back.jpg', view: 'back' },
-        { uri: 'file:///capture/right.jpg', view: 'right' },
-        { uri: 'file:///capture/detail.jpg', view: 'detail' },
       ],
     });
   });
@@ -160,7 +166,7 @@ describe('clothing capture session', () => {
       mimeType: 'image/jpeg',
     });
 
-    expect(validateClothingCapture(session([front])).valid).toBe(true);
+    expect(validateClothingCapture(session([front, photo('back')])).valid).toBe(true);
     expect(front).toEqual(expect.objectContaining({ view: 'front', width: 1600 }));
   });
 });

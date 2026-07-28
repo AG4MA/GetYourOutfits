@@ -10,7 +10,7 @@ import {
   validateClothingCapture,
 } from './session';
 import {
-  CLOTHING_CAPTURE_VIEWS,
+  CLOTHING_PHOTO_VIEWS,
   type ClothingCapturePhoto,
   type ClothingCaptureVideo,
 } from './types';
@@ -19,7 +19,7 @@ import {
 export function useClothingCaptureSession() {
   const [session, setSession] = useState(createClothingCaptureSession);
   const diagnostics = useMemo(() => validateClothingCapture(session), [session]);
-  const nextSuggestedView = CLOTHING_CAPTURE_VIEWS.find(
+  const nextSuggestedView = CLOTHING_PHOTO_VIEWS.find(
     (view) => !diagnostics.completedViews.includes(view),
   ) ?? null;
 

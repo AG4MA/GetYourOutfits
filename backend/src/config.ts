@@ -7,6 +7,9 @@ export interface BackendConfig {
   dataDirectory: string;
   kiriApiKey: string | null;
   kiriBaseUrl: string;
+  kiriScanMode: 'photo' | 'featureless';
+  tripoApiKey: string | null;
+  tripoBaseUrl: string;
   corsOrigins: string[];
 }
 
@@ -29,11 +32,23 @@ export function loadConfig(
     kiriBaseUrl: stripTrailingSlash(
       environment.KIRI_BASE_URL?.trim() || 'https://api.kiriengine.app/api/v1/open',
     ),
+    kiriScanMode: parseKiriScanMode(environment.KIRI_SCAN_MODE),
+    tripoApiKey: environment.TRIPO_API_KEY?.trim() || null,
+    tripoBaseUrl: stripTrailingSlash(
+      environment.TRIPO_BASE_URL?.trim() || 'https://api.tripo3d.ai/v2/openapi',
+    ),
     corsOrigins: (environment.CORS_ORIGINS ?? '')
       .split(',')
       .map((origin) => origin.trim())
       .filter(Boolean),
   };
+}
+
+function parseKiriScanMode(value: string | undefined): 'photo' | 'featureless' {
+  const normalized = value?.trim().toLowerCase();
+  if (!normalized) return 'featureless';
+  if (normalized === 'photo' || normalized === 'featureless') return normalized;
+  throw new Error(`KIRI_SCAN_MODE non valida: ${value}`);
 }
 
 function parsePort(value: string | undefined): number {

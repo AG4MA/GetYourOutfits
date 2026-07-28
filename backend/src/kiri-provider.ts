@@ -36,6 +36,7 @@ export class KiriProvider implements ReconstructionProvider {
     private readonly apiKey: string | null,
     private readonly baseUrl: string,
     private readonly fetchImpl: typeof fetch = fetch,
+    readonly scanMode: 'photo' | 'featureless' = 'featureless',
   ) {}
 
   get configured(): boolean {
@@ -52,7 +53,7 @@ export class KiriProvider implements ReconstructionProvider {
     let endpoint: string;
 
     if (input.video) {
-      endpoint = '/photo/video';
+      endpoint = `/${this.scanMode}/video`;
       form.append(
         'videoFile',
         await fileBlob(input.video, input.resolvePath),
@@ -67,7 +68,7 @@ export class KiriProvider implements ReconstructionProvider {
           { imageCount: input.images.length },
         );
       }
-      endpoint = '/photo/image';
+      endpoint = `/${this.scanMode}/image`;
       for (const image of input.images) {
         form.append(
           'imagesFiles',
@@ -77,12 +78,15 @@ export class KiriProvider implements ReconstructionProvider {
       }
     }
 
-    // Preset fidelity-first documentato da KIRI.
-    form.append('modelQuality', '3');
-    form.append('textureQuality', '3');
     form.append('fileFormat', 'GLB');
-    form.append('isMask', '1');
-    form.append('textureSmoothing', '0');
+    if (this.scanMode === 'photo') {
+      // Preset fidelity-first documentato per Photo Scan. Featureless espone
+      // soltanto fileFormat e rifiuta parametri del pipeline fotogrammetrico.
+      form.append('modelQuality', '3');
+      form.append('textureQuality', '3');
+      form.append('isMask', '1');
+      form.append('textureSmoothing', '0');
+    }
 
     const body = await this.request<{ serialize?: string }>(endpoint, {
       method: 'POST',
@@ -109,7 +113,10 @@ export class KiriProvider implements ReconstructionProvider {
     return state;
   }
 
-  async downloadResult(providerTaskId: string, destinationZipPath: string): Promise<void> {
+  async downloadResult(
+    providerTaskId: string,
+    destinationZipPath: string,
+  ): Promise<{ format: 'zip' }> {
     this.requireApiKey();
     const body = await this.request<{ modelUrl?: string }>(
       `/model/getModelZip?serialize=${encodeURIComponent(providerTaskId)}`,
@@ -134,6 +141,7 @@ export class KiriProvider implements ReconstructionProvider {
       Readable.fromWeb(response.body as import('node:stream/web').ReadableStream),
       createWriteStream(destinationZipPath, { flags: 'wx' }),
     );
+    return { format: 'zip' };
   }
 
   private async request<T>(path: string, init: RequestInit): Promise<KiriEnvelope<T>> {

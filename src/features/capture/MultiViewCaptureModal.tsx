@@ -13,10 +13,11 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Button } from '@/components/Button';
 import { useTheme } from '@/theme/ThemeProvider';
 
-import { CLOTHING_CAPTURE_VIEWS } from './types';
+import { CLOTHING_PHOTO_VIEWS } from './types';
 import type {
   CaptureDiagnostics,
   CaptureQualityIssue,
+  ClothingCaptureMethod,
   ClothingCapturePhoto,
   ClothingCaptureSession,
 } from './types';
@@ -32,8 +33,8 @@ const VIEW_COPY: Record<
   ClothingCapturePhoto['view'],
   { title: string; hint: string; icon: keyof typeof Ionicons.glyphMap }
 > = {
-  front: { title: 'Fronte', hint: 'Obbligatoria', icon: 'shirt-outline' },
-  back: { title: 'Retro', hint: 'Consigliata', icon: 'return-up-back-outline' },
+  front: { title: 'Fronte', hint: 'Foto completa del lato frontale', icon: 'shirt-outline' },
+  back: { title: 'Retro', hint: 'Foto completa del lato posteriore', icon: 'return-up-back-outline' },
   left: { title: 'Lato sinistro', hint: 'Opzionale', icon: 'arrow-back-outline' },
   right: { title: 'Lato destro', hint: 'Opzionale', icon: 'arrow-forward-outline' },
   detail: { title: 'Dettaglio', hint: 'Texture o tessuto', icon: 'search-outline' },
@@ -41,12 +42,15 @@ const VIEW_COPY: Record<
 
 interface MultiViewCaptureModalProps {
   visible: boolean;
+  captureMethod: ClothingCaptureMethod;
   session: ClothingCaptureSession;
   diagnostics: CaptureDiagnostics;
   acquiringView: ClothingCapturePhoto['view'] | null;
   submitting?: boolean;
   isMock?: boolean;
   onAcquireView: (view: ClothingCapturePhoto['view']) => void;
+  onAcquireVideo: () => void;
+  onChangeCaptureMethod: (method: ClothingCaptureMethod) => void;
   onRemoveView: (view: ClothingCapturePhoto['view']) => void;
   onCancel: () => void;
   onContinue: () => void;
@@ -60,6 +64,7 @@ interface CaptureViewCardProps {
   loading: boolean;
   disabled: boolean;
   primary?: boolean;
+  copyOverride?: { title: string; hint: string; icon: keyof typeof Ionicons.glyphMap };
   onAcquire: () => void;
   onRemove: () => void;
 }
@@ -72,17 +77,19 @@ function CaptureViewCard({
   loading,
   disabled,
   primary = false,
+  copyOverride,
   onAcquire,
   onRemove,
 }: CaptureViewCardProps) {
   const theme = useTheme();
-  const copy = VIEW_COPY[view];
+  const copy = copyOverride ?? VIEW_COPY[view];
+  const mediaKind = copyOverride ? 'video' : 'foto';
 
   return (
     <Pressable
       accessibilityRole="button"
-      accessibilityLabel={`${photo ? 'Sostituisci' : 'Aggiungi'} foto ${copy.title}`}
-      accessibilityHint={primary ? 'Apre fotocamera o galleria; puoi scegliere foto o video' : copy.hint}
+      accessibilityLabel={`${photo ? 'Sostituisci' : 'Aggiungi'} ${mediaKind} ${copy.title}`}
+      accessibilityHint={copy.hint}
       accessibilityState={{ disabled }}
       onPress={onAcquire}
       disabled={disabled}
@@ -181,12 +188,15 @@ function CaptureViewCard({
 
 export function MultiViewCaptureModal({
   visible,
+  captureMethod,
   session,
   diagnostics,
   acquiringView,
   submitting = false,
   isMock = false,
   onAcquireView,
+  onAcquireVideo,
+  onChangeCaptureMethod,
   onRemoveView,
   onCancel,
   onContinue,
@@ -194,9 +204,25 @@ export function MultiViewCaptureModal({
   const theme = useTheme();
   const insets = useSafeAreaInsets();
   const frontPhoto = session.photos.find((item) => item.view === 'front');
-  const supportViews = CLOTHING_CAPTURE_VIEWS.filter((view) => view !== 'front');
+  const photoViews = CLOTHING_PHOTO_VIEWS;
   const unavailable = acquiringView != null || submitting;
-  const faithfulCaptureReady = isMock || diagnostics.captureMode === 'video_orbit';
+  const captureReady = captureMethod === 'video'
+    ? diagnostics.valid && session.sourceVideo != null
+    : diagnostics.valid && session.sourceVideo == null;
+  const guideRows: { icon: keyof typeof Ionicons.glyphMap; text: string }[] = captureMethod === 'video'
+    ? [
+        { icon: 'move-outline', text: 'Muovi la camera in orbita attorno al capo, fermo su un supporto non visibile.' },
+        { icon: 'contrast-outline', text: 'Usa uno sfondo uniforme e contrastante, senza oggetti nella scena.' },
+        { icon: 'sunny-outline', text: 'Luce diffusa frontale; niente mani o appendiabiti visibili.' },
+      ]
+    : [
+        { icon: 'shirt-outline', text: 'Capo immobile: steso oppure su un supporto non visibile nell’inquadratura.' },
+        { icon: 'contrast-outline', text: 'Sfondo uniforme e contrastante, identico per fronte e retro.' },
+        { icon: 'sunny-outline', text: 'Luce diffusa frontale; niente mani o appendiabiti visibili.' },
+      ];
+  const visibleIssues = [...diagnostics.errors, ...diagnostics.warnings].filter(
+    (issue) => captureMethod !== 'video' || issue.code !== 'back_required',
+  );
 
   const detailFor = (view: ClothingCapturePhoto['view'], photo?: ClothingCapturePhoto) => {
     if (view === 'front' && session.sourceVideo) {
@@ -216,7 +242,7 @@ export function MultiViewCaptureModal({
           <View style={styles.headerTitleLine}>
             <View style={styles.headerCopy}>
               <Text style={[styles.title, { color: theme.colors.text }]}>Crea il digital twin</Text>
-              <Text style={[styles.subtitle, { color: theme.colors.textMuted }]}>Video orbitale per la mesh fedele; le foto aggiuntive migliorano i dettagli.</Text>
+              <Text style={[styles.subtitle, { color: theme.colors.textMuted }]}>Due foto, fronte e retro, oppure un unico video continuo.</Text>
             </View>
             <Pressable
               accessibilityRole="button"
@@ -234,51 +260,92 @@ export function MultiViewCaptureModal({
         </View>
 
         <ScrollView contentContainerStyle={styles.content} showsVerticalScrollIndicator={false}>
-          <View style={styles.sectionLine}>
-            <View>
-              <Text style={[styles.sectionEyebrow, { color: theme.colors.accent }]}>VISTA PRIMARIA</Text>
-              <Text style={[styles.sectionTitle, { color: theme.colors.text }]}>Input principale</Text>
-            </View>
-            <View style={[styles.countPill, { backgroundColor: theme.colors.surfaceAlt }]}>
-              <Text style={[styles.countText, { color: theme.colors.textMuted }]}>{diagnostics.photoCount}/5</Text>
-            </View>
-          </View>
-
-          <CaptureViewCard
-            view="front"
-            photo={frontPhoto}
-            detail={detailFor('front', frontPhoto)}
-            hasError={diagnostics.errors.some((issue) => issue.views.includes('front'))}
-            loading={acquiringView === 'front'}
-            disabled={unavailable}
-            primary
-            onAcquire={() => onAcquireView('front')}
-            onRemove={() => undefined}
-          />
-
-          <View style={styles.supportHeader}>
-            <Text style={[styles.sectionEyebrow, { color: theme.colors.textMuted }]}>COPERTURA AGGIUNTIVA</Text>
-            <Text style={[styles.supportHint, { color: theme.colors.textSubtle }]}>Più viste, maggiore fedeltà</Text>
-          </View>
-
-          <View style={styles.supportGrid}>
-            {supportViews.map((view) => {
-              const photo = session.photos.find((item) => item.view === view);
+          <View
+            accessibilityRole="tablist"
+            style={[styles.methodSwitch, { backgroundColor: theme.colors.surfaceAlt }]}
+          >
+            {([
+              { key: 'photos', label: '2 FOTO', icon: 'images-outline' },
+              { key: 'video', label: 'VIDEO', icon: 'videocam-outline' },
+            ] as const).map((item) => {
+              const selected = captureMethod === item.key;
               return (
-                <CaptureViewCard
-                  key={view}
-                  view={view}
-                  photo={photo}
-                  detail={detailFor(view, photo)}
-                  hasError={diagnostics.errors.some((issue) => issue.views.includes(view))}
-                  loading={acquiringView === view}
+                <Pressable
+                  key={item.key}
+                  accessibilityRole="tab"
+                  accessibilityState={{ selected, disabled: unavailable }}
                   disabled={unavailable}
-                  onAcquire={() => onAcquireView(view)}
-                  onRemove={() => onRemoveView(view)}
-                />
+                  onPress={() => onChangeCaptureMethod(item.key)}
+                  style={({ pressed }) => [
+                    styles.methodOption,
+                    {
+                      backgroundColor: selected ? theme.colors.surface : 'transparent',
+                      opacity: pressed ? 0.7 : 1,
+                    },
+                  ]}
+                >
+                  <Ionicons name={item.icon} size={16} color={selected ? theme.colors.accent : theme.colors.textMuted} />
+                  <Text style={[styles.methodLabel, { color: selected ? theme.colors.text : theme.colors.textMuted }]}>{item.label}</Text>
+                </Pressable>
               );
             })}
           </View>
+
+          <View style={[styles.guide, { backgroundColor: theme.colors.surfaceRaised, borderColor: theme.colors.line }]}>
+            <Text style={[styles.guideTitle, { color: theme.colors.text }]}>PRIMA DI ACQUISIRE</Text>
+            {guideRows.map((row) => (
+              <View key={row.text} style={styles.guideRow}>
+                <Ionicons name={row.icon} size={15} color={theme.colors.accent} />
+                <Text style={[styles.guideText, { color: theme.colors.textMuted }]}>{row.text}</Text>
+              </View>
+            ))}
+          </View>
+
+          <View style={styles.sectionLine}>
+            <View>
+              <Text style={[styles.sectionEyebrow, { color: theme.colors.accent }]}>{captureMethod === 'photos' ? 'COPERTURA RICHIESTA' : 'CLIP RICHIESTA'}</Text>
+              <Text style={[styles.sectionTitle, { color: theme.colors.text }]}>{captureMethod === 'photos' ? 'Fronte + retro' : 'Un giro continuo'}</Text>
+            </View>
+            <View style={[styles.countPill, { backgroundColor: theme.colors.surfaceAlt }]}>
+              <Text style={[styles.countText, { color: theme.colors.textMuted }]}>
+                {captureMethod === 'photos' ? `${Math.min(diagnostics.photoCount, 2)}/2` : session.sourceVideo ? 'PRONTO' : '0/1'}
+              </Text>
+            </View>
+          </View>
+
+          {captureMethod === 'photos' ? (
+            <View style={styles.supportGrid}>
+              {photoViews.map((view) => {
+                const photo = session.photos.find((item) => item.view === view);
+                return (
+                  <CaptureViewCard
+                    key={view}
+                    view={view}
+                    photo={photo}
+                    detail={detailFor(view, photo)}
+                    hasError={diagnostics.errors.some((issue) => issue.views.includes(view))}
+                    loading={acquiringView === view}
+                    disabled={unavailable}
+                    onAcquire={() => onAcquireView(view)}
+                    onRemove={() => onRemoveView(view)}
+                  />
+                );
+              })}
+            </View>
+          ) : (
+            <CaptureViewCard
+              view="front"
+              photo={frontPhoto}
+              copyOverride={{ title: 'Video del capo', hint: 'Registra lentamente un giro completo', icon: 'videocam-outline' }}
+              detail={detailFor('front', frontPhoto)}
+              hasError={diagnostics.errors.some((issue) => issue.views.includes('front'))}
+              loading={acquiringView === 'front'}
+              disabled={unavailable}
+              primary
+              onAcquire={onAcquireVideo}
+              onRemove={() => undefined}
+            />
+          )}
 
           {isMock ? (
             <View
@@ -299,27 +366,29 @@ export function MultiViewCaptureModal({
             style={[
               styles.diagnostics,
               {
-                backgroundColor: diagnostics.valid && faithfulCaptureReady
+                backgroundColor: captureReady
                   ? theme.colors.accentSoft
                   : theme.colors.surfaceRaised,
-                borderColor: diagnostics.valid && faithfulCaptureReady ? theme.colors.success : theme.colors.danger,
+                borderColor: captureReady ? theme.colors.success : theme.colors.line,
               },
             ]}
           >
             <Ionicons
-              name={diagnostics.valid && faithfulCaptureReady ? 'shield-checkmark-outline' : 'alert-circle-outline'}
+              name={captureReady ? 'shield-checkmark-outline' : 'alert-circle-outline'}
               size={20}
-              color={diagnostics.valid && faithfulCaptureReady ? theme.colors.success : theme.colors.danger}
+              color={captureReady ? theme.colors.success : theme.colors.textMuted}
             />
             <View style={styles.diagnosticCopy}>
               <Text style={[styles.diagnosticTitle, { color: theme.colors.text }]}>
-                {isMock
-                  ? 'Input verificato · pipeline di test non pubblicabile'
-                  : diagnostics.captureMode === 'video_orbit'
-                  ? 'Video originale pronto per la ricostruzione orbitale'
-                  : 'Aggiungi un video orbitale: le sole foto non ricostruiscono fedelmente il volume'}
+                {captureReady
+                  ? captureMethod === 'video'
+                    ? 'Video pronto per la digitalizzazione'
+                    : 'Fronte e retro pronti per la digitalizzazione'
+                  : captureMethod === 'video'
+                    ? 'Registra o importa un video continuo del capo'
+                    : 'Completa le due foto richieste: fronte e retro'}
               </Text>
-              {[...diagnostics.errors, ...diagnostics.warnings].slice(0, 2).map((item) => (
+              {visibleIssues.slice(0, 2).map((item) => (
                 <Text key={item.code} style={[styles.issue, { color: theme.colors.textMuted }]}>
                   {issueMessage(item, isMock)}
                 </Text>
@@ -342,12 +411,16 @@ export function MultiViewCaptureModal({
             label={
               isMock
                 ? 'Esegui test pipeline'
-                : diagnostics.captureMode === 'video_orbit'
+                : captureMethod === 'video' && captureReady
                 ? 'Digitalizza dal video'
-                : 'Aggiungi video orbitale'
+                : captureMethod === 'photos' && captureReady
+                  ? 'Digitalizza da fronte + retro'
+                  : captureMethod === 'video'
+                    ? 'Aggiungi il video'
+                    : 'Completa fronte + retro'
             }
             icon="arrow-forward"
-            disabled={!diagnostics.valid || !faithfulCaptureReady || acquiringView != null}
+            disabled={!captureReady || acquiringView != null}
             loading={submitting}
             onPress={onContinue}
           />
@@ -369,6 +442,13 @@ const styles = StyleSheet.create({
   title: { fontSize: 25, fontWeight: '800', letterSpacing: -0.8 },
   subtitle: { fontSize: 11, lineHeight: 16, marginTop: 3, maxWidth: 285 },
   content: { paddingHorizontal: 18, paddingTop: 20, paddingBottom: 24 },
+  methodSwitch: { flexDirection: 'row', borderRadius: 14, padding: 4, marginBottom: 12 },
+  methodOption: { flex: 1, minHeight: 42, borderRadius: 11, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 7 },
+  methodLabel: { fontSize: 10, fontWeight: '900', letterSpacing: 0.9 },
+  guide: { borderWidth: StyleSheet.hairlineWidth, borderRadius: 15, padding: 12, gap: 8, marginBottom: 18 },
+  guideTitle: { fontSize: 8, fontWeight: '900', letterSpacing: 1.05, marginBottom: 1 },
+  guideRow: { flexDirection: 'row', alignItems: 'flex-start', gap: 9 },
+  guideText: { flex: 1, fontSize: 10, lineHeight: 14 },
   sectionLine: { flexDirection: 'row', alignItems: 'flex-end', justifyContent: 'space-between', marginBottom: 9 },
   sectionEyebrow: { fontSize: 8, fontWeight: '900', letterSpacing: 1.15 },
   sectionTitle: { fontSize: 16, fontWeight: '800', letterSpacing: -0.25, marginTop: 2 },

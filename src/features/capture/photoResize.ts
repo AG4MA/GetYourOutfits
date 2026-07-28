@@ -1,4 +1,6 @@
-const MAX_LONG_EDGE = 1600;
+// 2K conserva cuciture, trama e piccoli pattern utili al texture fitting senza
+// inviare alla pipeline i 12/48 MP originali della fotocamera.
+const MAX_LONG_EDGE = 2048;
 const MIN_SHORT_EDGE = 720;
 
 /**

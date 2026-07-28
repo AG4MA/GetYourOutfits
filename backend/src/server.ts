@@ -5,6 +5,7 @@ import { buildApp } from './app.js';
 import { loadConfig } from './config.js';
 import { KiriProvider } from './kiri-provider.js';
 import { JobRepository } from './repository.js';
+import { TripoProvider } from './tripo-provider.js';
 
 try {
   process.loadEnvFile(resolve(process.cwd(), '.env.local'));
@@ -15,9 +16,20 @@ try {
 const config = loadConfig();
 const repository = new JobRepository(resolve(config.dataDirectory, 'jobs.json'));
 await repository.initialize();
-const provider = new KiriProvider(config.kiriApiKey, config.kiriBaseUrl);
+const videoProvider = new KiriProvider(
+  config.kiriApiKey,
+  config.kiriBaseUrl,
+  fetch,
+  config.kiriScanMode,
+);
+const dualViewProvider = new TripoProvider(config.tripoApiKey, config.tripoBaseUrl);
 const artifactProcessor = new ArtifactProcessor(config.dataDirectory, config.publicBaseUrl);
-const app = await buildApp({ config, provider, repository, artifactProcessor });
+const app = await buildApp({
+  config,
+  providers: { video: videoProvider, dualView: dualViewProvider },
+  repository,
+  artifactProcessor,
+});
 
 await app.listen({ host: config.host, port: config.port });
 

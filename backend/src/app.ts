@@ -1,6 +1,6 @@
 import { createHash, randomUUID } from 'node:crypto';
 import { createWriteStream } from 'node:fs';
-import { copyFile, mkdir, stat } from 'node:fs/promises';
+import { copyFile, mkdir, rm, stat } from 'node:fs/promises';
 import { basename, extname, relative, resolve, sep } from 'node:path';
 import { pipeline } from 'node:stream/promises';
 
@@ -15,6 +15,7 @@ import {
   type CaptureMode,
   type GarmentJobRecord,
   type ProviderState,
+  type ReconstructionProviderName,
   type ReconstructionProvider,
   type StoredMedia,
   type WardrobeSlot,
@@ -24,7 +25,10 @@ import { JobRepository } from './repository.js';
 
 interface AppDependencies {
   config: BackendConfig;
-  provider: ReconstructionProvider;
+  providers: {
+    video: ReconstructionProvider;
+    dualView: ReconstructionProvider;
+  };
   repository: JobRepository;
   artifactProcessor: ArtifactProcessor;
 }
@@ -41,7 +45,7 @@ const refreshLocks = new Map<string, Promise<GarmentJobRecord>>();
 const submissionLocks = new Map<string, Promise<GarmentJobRecord>>();
 
 export async function buildApp(dependencies: AppDependencies): Promise<FastifyInstance> {
-  const { config, provider, repository, artifactProcessor } = dependencies;
+  const { config, providers, repository } = dependencies;
   const app = fastify({ logger: true, bodyLimit: 170_000_000 });
 
   await app.register(cors, {
@@ -85,8 +89,12 @@ export async function buildApp(dependencies: AppDependencies): Promise<FastifyIn
   app.get('/health', async () => ({
     ok: true,
     service: 'getyouroutfit-reconstruction',
-    provider: provider.name,
-    providerConfigured: provider.configured,
+    provider: providers.video.name,
+    providerConfigured: providers.video.configured,
+    providers: {
+      video: { name: providers.video.name, configured: providers.video.configured },
+      dualView: { name: providers.dualView.name, configured: providers.dualView.configured },
+    },
     fakeGeometryEnabled: false,
   }));
 
@@ -111,9 +119,9 @@ export async function buildApp(dependencies: AppDependencies): Promise<FastifyIn
   });
 
   app.post('/v1/garments/scan', async (request, reply) => {
-    if (!provider.configured) {
+    if (!providers.video.configured && !providers.dualView.configured) {
       throw new BackendError(
-        'KIRI_API_KEY non configurata: il backend non produrrà geometria finta.',
+        'Nessun provider 3D configurato: il backend non produrrà geometria finta.',
         503,
         'GPU_PROVIDER_NOT_CONFIGURED',
       );
@@ -127,70 +135,82 @@ export async function buildApp(dependencies: AppDependencies): Promise<FastifyIn
 
     const jobId = `garment_${randomUUID()}`;
     const uploadDirectory = resolve(config.dataDirectory, 'uploads', jobId);
+    const publicDirectory = resolve(config.dataDirectory, 'public', 'jobs', jobId);
     await mkdir(uploadDirectory, { recursive: true });
     const fields = new Map<string, string>();
     const media: StoredMedia[] = [];
+    let record: GarmentJobRecord;
 
-    for await (const part of request.parts()) {
-      if (part.type === 'field') {
-        fields.set(part.fieldname, String(part.value));
-        continue;
+    try {
+      for await (const part of request.parts()) {
+        if (part.type === 'field') {
+          fields.set(part.fieldname, String(part.value));
+          continue;
+        }
+        if (!ALLOWED_FILE_FIELDS.has(part.fieldname)) {
+          part.file.resume();
+          throw new BackendError(
+            `Campo media non riconosciuto: ${part.fieldname}`,
+            422,
+            'UNEXPECTED_MEDIA_FIELD',
+          );
+        }
+        media.push(await persistPart(part, uploadDirectory));
       }
-      if (!ALLOWED_FILE_FIELDS.has(part.fieldname)) {
-        part.file.resume();
+
+      const photo = media.find((item) => item.field === 'photo');
+      if (!photo) throw new BackendError('La foto frontale è obbligatoria.', 422, 'PHOTO_REQUIRED');
+      const video = media.find((item) => item.field === 'sourceVideo') ?? null;
+      const images = media.filter((item) => item.field === 'photo' || item.field.startsWith('photo_'));
+      const captureMode = captureModeFrom(fields.get('captureMode'), video, images.length);
+      const selectedProvider = selectProvider(video, images, providers);
+      if (!selectedProvider.configured) {
+        const dualView = selectedProvider.name === providers.dualView.name && !video;
         throw new BackendError(
-          `Campo media non riconosciuto: ${part.fieldname}`,
-          422,
-          'UNEXPECTED_MEDIA_FIELD',
+          dualView
+            ? 'TRIPO_API_KEY non configurata: fronte+retro richiedono il provider multiview dedicato e non verranno inoltrati a KIRI.'
+            : 'KIRI_API_KEY non configurata: il video non produrrà geometria finta.',
+          503,
+          dualView ? 'DUAL_VIEW_PROVIDER_NOT_CONFIGURED' : 'GPU_PROVIDER_NOT_CONFIGURED',
         );
       }
-      media.push(await persistPart(part, uploadDirectory));
-    }
+      const slotHint = slotFrom(fields.get('slot'));
+      const now = new Date().toISOString();
+      const publicSourceName = `source${extensionForMime(photo.mimeType)}`;
+      await mkdir(publicDirectory, { recursive: true });
+      await copyFile(resolveStoredPath(config.dataDirectory, photo.relativePath), resolve(publicDirectory, publicSourceName));
 
-    const photo = media.find((item) => item.field === 'photo');
-    if (!photo) throw new BackendError('La foto frontale è obbligatoria.', 422, 'PHOTO_REQUIRED');
-    const video = media.find((item) => item.field === 'sourceVideo') ?? null;
-    const images = media.filter((item) => item.field === 'photo' || item.field.startsWith('photo_'));
-    const captureMode = captureModeFrom(fields.get('captureMode'), video, images.length);
-    if (!video && images.length < 20) {
-      throw new BackendError(
-        'Per una mesh fedele usa il video orbitale. La fotogrammetria da foto richiede almeno 20 viste reali.',
-        422,
-        'CAPTURE_NOT_PHOTOGRAMMETRIC',
-        { imageCount: images.length },
-      );
+      record = {
+        id: jobId,
+        idempotencyKey,
+        createdAt: now,
+        updatedAt: now,
+        nameHint: cleanOptional(fields.get('name')),
+        slotHint,
+        captureMode,
+        status: 'processing',
+        stage: 'queued',
+        progress: 0,
+        retryAfterMs: 5_000,
+        error: null,
+        provider: selectedProvider.name,
+        providerTaskId: null,
+        providerState: 'queued',
+        media,
+        sourcePhotoRelativePath: relative(
+          config.dataDirectory,
+          resolve(publicDirectory, publicSourceName),
+        ).replaceAll('\\', '/'),
+        reconstructionArtifact: null,
+      };
+      await repository.create(record);
+    } catch (error) {
+      await Promise.all([
+        rm(uploadDirectory, { recursive: true, force: true }),
+        rm(publicDirectory, { recursive: true, force: true }),
+      ]);
+      throw error;
     }
-    const slotHint = slotFrom(fields.get('slot'));
-    const now = new Date().toISOString();
-    const publicSourceName = `source${extensionForMime(photo.mimeType)}`;
-    const publicDirectory = resolve(config.dataDirectory, 'public', 'jobs', jobId);
-    await mkdir(publicDirectory, { recursive: true });
-    await copyFile(resolveStoredPath(config.dataDirectory, photo.relativePath), resolve(publicDirectory, publicSourceName));
-
-    const record: GarmentJobRecord = {
-      id: jobId,
-      idempotencyKey,
-      createdAt: now,
-      updatedAt: now,
-      nameHint: cleanOptional(fields.get('name')),
-      slotHint,
-      captureMode,
-      status: 'processing',
-      stage: 'queued',
-      progress: 0,
-      retryAfterMs: 5_000,
-      error: null,
-      provider: 'kiri',
-      providerTaskId: null,
-      providerState: 'queued',
-      media,
-      sourcePhotoRelativePath: relative(
-        config.dataDirectory,
-        resolve(publicDirectory, publicSourceName),
-      ).replaceAll('\\', '/'),
-      reconstructionArtifact: null,
-    };
-    await repository.create(record);
 
     // Il client non deve restare collegato mentre il backend ricarica il video
     // verso KIRI. Il job persistito viene inviato in background e ripreso al
@@ -214,6 +234,55 @@ async function refreshJob(
   current: GarmentJobRecord,
   dependencies: AppDependencies,
 ): Promise<GarmentJobRecord> {
+  if (
+    current.status === 'processing' &&
+    current.reconstructionArtifact &&
+    current.reconstructionArtifact.qualityGateVersion !== 1
+  ) {
+    try {
+      await dependencies.artifactProcessor.validateExisting(current.id);
+      return dependencies.repository.update(current.id, (job) => ({
+        ...job,
+        reconstructionArtifact: job.reconstructionArtifact
+          ? { ...job.reconstructionArtifact, qualityGateVersion: 1 }
+          : null,
+        stage: 'review_ready',
+        progress: 1,
+        retryAfterMs: null,
+        updatedAt: new Date().toISOString(),
+      }));
+    } catch (error) {
+      return dependencies.repository.update(current.id, (job) => ({
+        ...job,
+        status: 'failed',
+        stage: 'failed',
+        progress: 1,
+        retryAfterMs: null,
+        reconstructionArtifact: null,
+        error: {
+          code: 'asset_validation_failed',
+          message: error instanceof Error
+            ? error.message
+            : 'L’artifact legacy non supera il quality gate.',
+          retryable: true,
+        },
+        updatedAt: new Date().toISOString(),
+      }));
+    }
+  }
+  if (
+    current.status === 'processing' &&
+    current.reconstructionArtifact &&
+    current.stage !== 'review_ready'
+  ) {
+    return dependencies.repository.update(current.id, (job) => ({
+      ...job,
+      stage: 'review_ready',
+      progress: 1,
+      retryAfterMs: null,
+      updatedAt: new Date().toISOString(),
+    }));
+  }
   if (current.status === 'failed' || current.reconstructionArtifact || !current.providerTaskId) {
     if (current.status === 'processing' && !current.providerTaskId) {
       void ensureSubmitted(current, dependencies);
@@ -231,11 +300,12 @@ async function refreshJob(
 
 async function ensureSubmitted(
   current: GarmentJobRecord,
-  { config, provider, repository }: AppDependencies,
+  { config, providers, repository }: AppDependencies,
 ): Promise<GarmentJobRecord> {
   if (current.status === 'failed' || current.providerTaskId) return current;
   const existingLock = submissionLocks.get(current.id);
   if (existingLock) return existingLock;
+  const provider = providerForName(current.provider, providers);
   const work = submitJobUnlocked(current, config, provider, repository).finally(() => {
     submissionLocks.delete(current.id);
   });
@@ -285,8 +355,9 @@ async function submitJobUnlocked(
 
 async function refreshJobUnlocked(
   current: GarmentJobRecord,
-  { provider, repository, artifactProcessor }: AppDependencies,
+  { providers, repository, artifactProcessor }: AppDependencies,
 ): Promise<GarmentJobRecord> {
+  const provider = providerForName(current.provider, providers);
   try {
     const providerState = await provider.getStatus(current.providerTaskId!);
     if (providerState === 'failed' || providerState === 'expired') {
@@ -298,7 +369,9 @@ async function refreshJobUnlocked(
         retryAfterMs: null,
         error: {
           code: 'reconstruction_failed',
-          message: providerState === 'expired' ? 'Il risultato KIRI è scaduto.' : 'KIRI non ha ricostruito il capo.',
+          message: providerState === 'expired'
+            ? `Il risultato ${provider.name} è scaduto.`
+            : `${provider.name} non ha ricostruito il capo.`,
           retryable: true,
         },
         updatedAt: new Date().toISOString(),
@@ -323,8 +396,8 @@ async function refreshJobUnlocked(
       ...job,
       providerState: 'succeeded',
       reconstructionArtifact: artifact,
-      stage: 'retopologizing',
-      progress: 0.55,
+      stage: 'review_ready',
+      progress: 1,
       retryAfterMs: null,
       updatedAt: new Date().toISOString(),
     }));
@@ -335,13 +408,50 @@ async function refreshJobUnlocked(
       stage: 'failed',
       retryAfterMs: null,
       error: {
-        code: 'reconstruction_failed',
+        code: error instanceof BackendError && error.code === 'RECONSTRUCTION_QUALITY_FAILED'
+          ? 'asset_validation_failed'
+          : 'reconstruction_failed',
         message: error instanceof Error ? error.message : 'Materializzazione GLB fallita.',
         retryable: true,
       },
       updatedAt: new Date().toISOString(),
     }));
   }
+}
+
+function selectProvider(
+  video: StoredMedia | null,
+  images: StoredMedia[],
+  providers: AppDependencies['providers'],
+): ReconstructionProvider {
+  if (video) return providers.video;
+  const fields = new Set(images.map((image) => image.field));
+  if (!fields.has('photo_back')) {
+    throw new BackendError(
+      'Senza video servono due sole viste obbligatorie: fronte e retro. I lati sono facoltativi.',
+      422,
+      'FRONT_BACK_REQUIRED',
+      { receivedViews: [...fields] },
+    );
+  }
+  return providers.dualView;
+}
+
+function providerForName(
+  name: ReconstructionProviderName,
+  providers: AppDependencies['providers'],
+): ReconstructionProvider {
+  const provider = [providers.video, providers.dualView].find(
+    (candidate) => candidate.name === name,
+  );
+  if (!provider) {
+    throw new BackendError(
+      `Provider ${name} non disponibile per riprendere il job.`,
+      503,
+      'JOB_PROVIDER_NOT_CONFIGURED',
+    );
+  }
+  return provider;
 }
 
 async function persistPart(part: MultipartFile, uploadDirectory: string): Promise<StoredMedia> {
@@ -416,6 +526,13 @@ function captureModeFrom(
   }
   if ((value === 'video_orbit') !== Boolean(video)) {
     throw new BackendError('captureMode incoerente col media inviato.', 422, 'INVALID_CAPTURE_MODE');
+  }
+  if (!video && value !== 'multi_view') {
+    throw new BackendError(
+      'Fronte+retro devono usare captureMode multi_view.',
+      422,
+      'INVALID_CAPTURE_MODE',
+    );
   }
   return value;
 }

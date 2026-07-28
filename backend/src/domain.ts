@@ -2,6 +2,7 @@ export const WARDROBE_SLOTS = ['hat', 'jacket', 'top', 'bottom', 'shoes'] as con
 
 export type WardrobeSlot = (typeof WARDROBE_SLOTS)[number];
 export type CaptureMode = 'single_image_ai' | 'multi_view' | 'video_orbit';
+export type ReconstructionProviderName = 'kiri' | 'tripo';
 export type ProviderState =
   | 'queued'
   | 'uploading'
@@ -27,6 +28,8 @@ export interface ReconstructionArtifact {
   textureUris: string[];
   nativeSafe: true;
   wearable: false;
+  /** Assente sugli artifact creati prima dell'introduzione del quality gate. */
+  qualityGateVersion?: 1;
 }
 
 export interface GarmentJobRecord {
@@ -43,11 +46,12 @@ export interface GarmentJobRecord {
     | 'preprocessing'
     | 'reconstructing'
     | 'retopologizing'
+    | 'review_ready'
     | 'failed';
   progress: number;
   retryAfterMs: number | null;
   error: { code: string; message: string; retryable: boolean } | null;
-  provider: 'kiri';
+  provider: ReconstructionProviderName;
   providerTaskId: string | null;
   providerState: ProviderState | null;
   media: StoredMedia[];
@@ -56,7 +60,7 @@ export interface GarmentJobRecord {
 }
 
 export interface ReconstructionProvider {
-  readonly name: 'kiri';
+  readonly name: ReconstructionProviderName;
   readonly configured: boolean;
   submit(input: {
     video: StoredMedia | null;
@@ -64,5 +68,8 @@ export interface ReconstructionProvider {
     resolvePath(relativePath: string): string;
   }): Promise<{ providerTaskId: string }>;
   getStatus(providerTaskId: string): Promise<ProviderState>;
-  downloadResult(providerTaskId: string, destinationZipPath: string): Promise<void>;
+  downloadResult(
+    providerTaskId: string,
+    destinationPath: string,
+  ): Promise<{ format: 'zip' | 'glb' }>;
 }

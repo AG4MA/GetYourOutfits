@@ -10,7 +10,7 @@ export {
   setCapturePhoto,
   validateClothingCapture,
 } from './session';
-export { CLOTHING_CAPTURE_VIEWS } from './types';
+export { CLOTHING_CAPTURE_VIEWS, CLOTHING_PHOTO_VIEWS } from './types';
 export { MultiViewCaptureModal } from './MultiViewCaptureModal';
 export { resolveCapturePhoto } from './resolveCapturePhoto';
 export type {
@@ -19,6 +19,7 @@ export type {
   CaptureQualityIssue,
   CaptureQualityPolicy,
   CapturedImageAsset,
+  ClothingCaptureMethod,
   ClothingCapturePhoto,
   ClothingCaptureSession,
   ClothingCaptureVideo,

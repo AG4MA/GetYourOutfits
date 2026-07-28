@@ -45,6 +45,7 @@ export const GARMENT_JOB_STAGES = [
   'baking_textures',
   'optimizing',
   'validating',
+  'review_ready',
   'ready',
   'failed',
   'cancelled',

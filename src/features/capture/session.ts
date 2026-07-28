@@ -27,7 +27,7 @@ export const DEFAULT_CAPTURE_QUALITY_POLICY: CaptureQualityPolicy = {
 };
 
 const OPTIONAL_VIEW_ORDER = ['back', 'left', 'right', 'detail'] as const;
-const RECOMMENDED_MULTI_VIEW = ['back', 'left', 'right'] as const;
+const RECOMMENDED_MULTI_VIEW = ['back'] as const;
 const SUPPORTED_URI = /^(?:(?:file|content|ph|https?):\/\/|blob:)/i;
 
 export class CaptureQualityError extends Error {
@@ -215,6 +215,14 @@ export function validateClothingCapture(
   if (!seenViews.has('front')) {
     errors.push(issue('front_required', 'error', 'La foto frontale è obbligatoria.', ['front']));
   }
+  if (!session.sourceVideo && !seenViews.has('back')) {
+    errors.push(issue(
+      'back_required',
+      'error',
+      'In modalità foto servono soltanto fronte e retro.',
+      ['back'],
+    ));
+  }
 
   const completedViews = CLOTHING_CAPTURE_VIEWS.filter((view) => seenViews.has(view));
   const captureMode = session.sourceVideo
@@ -229,20 +237,11 @@ export function validateClothingCapture(
       warnings.push(issue(
         'inconsistent_orientation',
         'warning',
-        'Mantieni lo stesso orientamento tra fronte, retro e lati.',
+        'Mantieni lo stesso orientamento tra fronte e retro.',
         basePhotos.map((photo) => photo.view),
       ));
     }
   }
-  if (captureMode === 'single_image_ai' && seenViews.has('front')) {
-    warnings.push(issue(
-      'single_view_only',
-      'warning',
-      'Una sola foto produce geometria generativa; aggiungi retro o lati per maggiore fedeltà.',
-      ['front'],
-    ));
-  }
-
   const widths = validPhotos.map((photo) => photo.width).filter(Number.isFinite);
   const heights = validPhotos.map((photo) => photo.height).filter(Number.isFinite);
   return {

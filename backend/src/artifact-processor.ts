@@ -1,5 +1,5 @@
 import { createWriteStream } from 'node:fs';
-import { mkdir, readdir, rm, stat } from 'node:fs/promises';
+import { copyFile, mkdir, readdir, rm, stat } from 'node:fs/promises';
 import { basename, extname, relative, resolve, sep } from 'node:path';
 import { pipeline } from 'node:stream/promises';
 
@@ -10,7 +10,7 @@ import type {
   ReconstructionProvider,
 } from './domain.js';
 import { BackendError } from './errors.js';
-import { makeGlbNativeSafe } from './glb-native-safe.js';
+import { makeGlbNativeSafe, validateReconstructionGlb } from './glb-native-safe.js';
 
 const MAX_ARCHIVE_FILES = 512;
 const MAX_UNCOMPRESSED_BYTES = 750_000_000;
@@ -30,15 +30,20 @@ export class ArtifactProcessor {
     const workDirectory = resolve(this.dataDirectory, 'work', jobId);
     const rawDirectory = resolve(workDirectory, 'raw');
     const publicDirectory = resolve(this.dataDirectory, 'public', 'jobs', jobId);
-    const archivePath = resolve(workDirectory, 'provider-model.zip');
+    const downloadPath = resolve(workDirectory, 'provider-result');
+    await rm(rawDirectory, { recursive: true, force: true });
     await mkdir(rawDirectory, { recursive: true });
     await mkdir(publicDirectory, { recursive: true });
 
     // Un retry può lasciare solo un download parziale; il target è esatto e
     // confinato nella cartella di questo job.
-    await rm(archivePath, { force: true });
-    await provider.downloadResult(providerTaskId, archivePath);
-    await extractZipSafely(archivePath, rawDirectory);
+    await rm(downloadPath, { force: true });
+    const downloaded = await provider.downloadResult(providerTaskId, downloadPath);
+    if (downloaded.format === 'zip') {
+      await extractZipSafely(downloadPath, rawDirectory);
+    } else {
+      await copyFile(downloadPath, resolve(rawDirectory, 'provider-model.glb'));
+    }
     const glbPath = await findLargestGlb(rawDirectory);
     const outputPath = resolve(publicDirectory, 'model.glb');
     await rm(outputPath, { force: true });
@@ -57,7 +62,15 @@ export class ArtifactProcessor {
       ),
       nativeSafe: true,
       wearable: false,
+      qualityGateVersion: 1,
     };
+  }
+
+  async validateExisting(jobId: string): Promise<void> {
+    assertSafeIdentifier(jobId);
+    await validateReconstructionGlb(
+      resolve(this.dataDirectory, 'public', 'jobs', jobId, 'model.glb'),
+    );
   }
 }
 

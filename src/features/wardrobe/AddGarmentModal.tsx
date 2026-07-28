@@ -87,6 +87,7 @@ const STAGE_LABEL: Record<GarmentJobStage, string> = {
   baking_textures: 'Baking texture PBR',
   optimizing: 'Ottimizzazione mobile',
   validating: 'Validazione dell’asset',
+  review_ready: 'Ricostruzione pronta per la verifica',
   ready: 'Modello pronto',
   failed: 'Elaborazione non riuscita',
   cancelled: 'Elaborazione annullata',
@@ -145,6 +146,7 @@ export function AddGarmentModal({
   const tags = useMemo(() => parseTags(tagText), [tagText]);
   const progress = garment?.job?.progress ?? 0;
   const activePhase = garment?.job ? phaseFor(garment.job.stage) : 0;
+  const reconstructionReviewReady = garment?.job?.stage === 'review_ready';
   const assetReadiness = reviewReadiness(garment);
   const canPublish = Boolean(assetReadiness?.ready && previewState === 'ready');
   const remoteReadyLabel =
@@ -160,9 +162,15 @@ export function AddGarmentModal({
       : previewState === 'ready'
         ? theme.colors.success
         : theme.colors.warning;
-  const headerStep = garment?.status === 'processing' ? '02 / 02 · PROCESSING' : '02 / 02 · REVIEW';
+  const headerStep = reconstructionReviewReady
+    ? '02 / 02 · REVIEW 3D'
+    : garment?.status === 'processing'
+      ? '02 / 02 · PROCESSING'
+      : '02 / 02 · REVIEW';
   const headerTitle =
-    garment?.status === 'processing'
+    reconstructionReviewReady
+      ? 'Verifica ricostruzione'
+      : garment?.status === 'processing'
       ? 'Creazione asset'
       : garment?.status === 'ready'
         ? 'Revisione digital twin'
@@ -191,7 +199,9 @@ export function AddGarmentModal({
             <View style={styles.headerCopy}>
               <Text style={[styles.headerTitle, { color: theme.colors.text }]}>{headerTitle}</Text>
               <Text style={[styles.headerSubtitle, { color: theme.colors.textMuted }]}>
-                {garment?.status === 'processing'
+                {reconstructionReviewReady
+                  ? 'Ruota il GLB ricostruito. Se forma o texture non coincidono col capo, rifai subito l’acquisizione.'
+                  : garment?.status === 'processing'
                   ? 'Segui la ricostruzione reale mentre attraversa i quality gate.'
                   : 'Verifica l’asset, conferma i dati, poi salvalo nell’armadio.'}
               </Text>
@@ -233,6 +243,7 @@ export function AddGarmentModal({
             progress={progress}
             activePhase={activePhase}
             bottomInset={insets.bottom}
+            onRetake={onRetake}
           />
         ) : garment?.status === 'ready' ? (
           <ScrollView
@@ -439,6 +450,7 @@ function ProcessingView({
   progress,
   activePhase,
   bottomInset,
+  onRetake,
 }: {
   garment: DigitalGarment;
   photoUri: string | null;
@@ -446,9 +458,11 @@ function ProcessingView({
   progress: number;
   activePhase: number;
   bottomInset: number;
+  onRetake: () => void;
 }) {
   const theme = useTheme();
-  const completePhases = garment.job.stage === 'ready' ? PIPELINE.length : activePhase;
+  const reviewReady = garment.job.stage === 'review_ready';
+  const completePhases = reviewReady ? 3 : garment.job.stage === 'ready' ? PIPELINE.length : activePhase;
   return (
     <ScrollView
       contentContainerStyle={[
@@ -485,7 +499,13 @@ function ProcessingView({
         <View style={styles.scanReadout}>
           <View style={styles.scanReadoutCopy}>
             <Text style={styles.scanStage}>{STAGE_LABEL[garment.job.stage]}</Text>
-            <Text style={styles.scanMode}>{isMock ? 'Backend di test · nessun output 3D' : 'Elaborazione server protetta'}</Text>
+            <Text style={styles.scanMode}>
+              {isMock
+                ? 'Backend di test · nessun output 3D'
+                : reviewReady
+                  ? 'Quality gate concluso · review richiesta'
+                  : 'Elaborazione server protetta'}
+            </Text>
           </View>
           <Text style={styles.scanPercent}>{Math.round(progress * 100)}%</Text>
         </View>
@@ -514,8 +534,8 @@ function ProcessingView({
         </View>
         <View style={styles.pipelineGrid}>
           {PIPELINE.map((phase, index) => {
-            const complete = index < activePhase || garment.job.stage === 'ready';
-            const active = index === activePhase && garment.job.stage !== 'ready';
+            const complete = index < completePhases || garment.job.stage === 'ready';
+            const active = !reviewReady && index === activePhase && garment.job.stage !== 'ready';
             return (
               <View
                 key={phase.label}
@@ -550,11 +570,25 @@ function ProcessingView({
       <View style={[styles.waitCard, { backgroundColor: theme.colors.surface }]}>
         <Ionicons name="time-outline" size={17} color={theme.colors.textMuted} />
         <Text style={[styles.waitHint, { color: theme.colors.textMuted }]}>
-          {isMock
+          {reviewReady
+            ? 'Ricostruzione conclusa. Questo GLB è verificabile ma non ancora indossabile.'
+            : isMock
             ? 'Puoi ridurre il laboratorio: la bozza resta salvata e recuperabile.'
             : 'Puoi ridurre il laboratorio: job e bozza restano salvati fino alla review.'}
         </Text>
       </View>
+
+      {reviewReady ? (
+        <View style={styles.actions}>
+          <View style={styles.actionItem}>
+            <Button
+              label="Rifai acquisizione"
+              variant="secondary"
+              onPress={onRetake}
+            />
+          </View>
+        </View>
+      ) : null}
     </ScrollView>
   );
 }
@@ -578,9 +612,9 @@ function ReconstructionReview({
           <Ionicons name="cube-outline" size={19} color={theme.colors.accentInk} />
         </View>
         <View style={styles.reconstructionCopy}>
-          <Text style={[styles.reconstructionEyebrow, { color: theme.colors.accent }]}>RICOSTRUZIONE REALE · IN VALIDAZIONE</Text>
-          <Text style={[styles.reconstructionTitle, { color: theme.colors.text }]}>GLB textured disponibile</Text>
-          <Text style={[styles.reconstructionText, { color: theme.colors.textMuted }]}>È l’output reale della ricostruzione, non un proxy. Deve ancora superare retopologia, rig, LOD, preview e validazione: non può essere salvato o indossato.</Text>
+          <Text style={[styles.reconstructionEyebrow, { color: theme.colors.accent }]}>RICOSTRUZIONE REALE · QUALITY GATE SUPERATO</Text>
+          <Text style={[styles.reconstructionTitle, { color: theme.colors.text }]}>GLB textured pronto per la verifica</Text>
+          <Text style={[styles.reconstructionText, { color: theme.colors.textMuted }]}>È l’output reale, non un proxy. Ruotalo e confronta forma e texture col capo: resta un artifact di review non indossabile, senza rig e LOD inventati.</Text>
           <Text style={[styles.reconstructionMeta, { color: theme.colors.textSubtle }]}>RAW · {megabytes.toFixed(megabytes >= 10 ? 0 : 1)} MB · SHA {artifact.sha256.slice(0, 10).toUpperCase()} · {artifact.textureUris.length} TEXTURE</Text>
         </View>
       </View>

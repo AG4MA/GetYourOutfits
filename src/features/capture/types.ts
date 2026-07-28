@@ -8,6 +8,11 @@ export const CLOTHING_CAPTURE_VIEWS: readonly GarmentCaptureView[] = [
   'detail',
 ] as const;
 
+/** Le sole viste richieste dal flusso fotografico esposto all'utente. */
+export const CLOTHING_PHOTO_VIEWS = ['front', 'back'] as const satisfies readonly GarmentCaptureView[];
+
+export type ClothingCaptureMethod = 'photos' | 'video';
+
 export interface ClothingCapturePhoto {
   view: GarmentCaptureView;
   uri: string;
@@ -63,6 +68,7 @@ export interface CaptureQualityPolicy {
 
 export type CaptureIssueCode =
   | 'front_required'
+  | 'back_required'
   | 'duplicate_view'
   | 'duplicate_photo'
   | 'invalid_view'

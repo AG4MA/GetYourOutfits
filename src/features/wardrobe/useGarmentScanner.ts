@@ -100,6 +100,15 @@ export function useGarmentScanner() {
             return;
           }
           if (
+            updated.job.stage === 'review_ready' &&
+            updated.reconstructionArtifact !== null
+          ) {
+            // Il GLB grezzo ha superato il quality gate ed è pronto per la
+            // review/retake. Non è ancora un wearable asset e non va ripollato.
+            stop(garmentId);
+            return;
+          }
+          if (
             hasJobPollingWindowElapsed(
               updated.job.createdAt,
               pollingStartedAtMs,

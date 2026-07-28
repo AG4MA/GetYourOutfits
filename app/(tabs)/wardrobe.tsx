@@ -17,6 +17,7 @@ import {
   MultiViewCaptureModal,
   resolveCapturePhoto,
   useClothingCaptureSession,
+  type ClothingCaptureMethod,
   type ClothingCapturePhoto,
   type ClothingCaptureVideo,
 } from '@/features/capture';
@@ -28,6 +29,7 @@ import { isDemoGarment } from '@/features/wardrobe/seed';
 import { useGarmentScanner } from '@/features/wardrobe/useGarmentScanner';
 import { useImagePicker } from '@/features/wardrobe/useImagePicker';
 import { hasRealGarmentPresentation } from '@/services/garment/assetReadiness';
+import { ApiError } from '@/services/http';
 import { useAppStore } from '@/store';
 import { useTheme } from '@/theme/ThemeProvider';
 import { persistGarmentPhoto, removePersistedPhoto } from '@/utils/photo';
@@ -57,6 +59,7 @@ export default function WardrobeScreen() {
 
   const [filter, setFilter] = useState<Filter>('all');
   const [captureVisible, setCaptureVisible] = useState(false);
+  const [captureMethod, setCaptureMethod] = useState<ClothingCaptureMethod>('photos');
   const [detailsVisible, setDetailsVisible] = useState(false);
   const [activeGarmentId, setActiveGarmentId] = useState<string | null>(null);
   const [reopenedGarment, setReopenedGarment] = useState<Garment | null>(null);
@@ -135,50 +138,38 @@ export default function WardrobeScreen() {
     view: ClothingCapturePhoto['view'],
     commitReplacement?: () => void,
   ) => {
-    const label = view === 'front' ? 'frontale' : view;
-    Alert.alert(`Acquisizione ${label}`, 'Scegli la sorgente', [
+    const label = view === 'front' ? 'fronte' : view === 'back' ? 'retro' : view;
+    Alert.alert(`Foto ${label}`, 'Scatta ora oppure importa dalla galleria.', [
       {
-        text: 'Fotocamera',
-        onPress: () => {
-          if (view !== 'front') {
-            void acquirePhoto(view, captureFromCamera, commitReplacement);
-            return;
-          }
-          Alert.alert('Modalità fotocamera', 'Usa una foto o gira lentamente intorno al capo.', [
-            {
-              text: 'Foto',
-              onPress: () => void acquirePhoto('front', captureFromCamera, commitReplacement),
-            },
-            {
-              text: 'Video',
-              onPress: () => void acquireVideo(captureVideoFromCamera, commitReplacement),
-            },
-            { text: 'Indietro', style: 'cancel' },
-          ]);
-        },
+        text: 'Scatta foto',
+        onPress: () => void acquirePhoto(view, captureFromCamera, commitReplacement),
       },
       {
-        text: 'Galleria',
-        onPress: () => {
-          if (view !== 'front') {
-            void acquirePhoto(view, pickFromLibrary, commitReplacement);
-            return;
-          }
-          Alert.alert('Importa file', 'Scegli il formato già acquisito.', [
-            {
-              text: 'Foto',
-              onPress: () => void acquirePhoto('front', pickFromLibrary, commitReplacement),
-            },
-            {
-              text: 'Video',
-              onPress: () => void acquireVideo(pickVideoFromLibrary, commitReplacement),
-            },
-            { text: 'Indietro', style: 'cancel' },
-          ]);
-        },
+        text: 'Importa foto',
+        onPress: () => void acquirePhoto(view, pickFromLibrary, commitReplacement),
       },
       { text: 'Annulla', style: 'cancel' },
     ]);
+  };
+
+  const chooseVideoSource = (commitReplacement?: () => void) => {
+    Alert.alert('Video del capo', 'Registra ora oppure importa un video già acquisito.', [
+      {
+        text: 'Registra video',
+        onPress: () => void acquireVideo(captureVideoFromCamera, commitReplacement),
+      },
+      {
+        text: 'Importa video',
+        onPress: () => void acquireVideo(pickVideoFromLibrary, commitReplacement),
+      },
+      { text: 'Annulla', style: 'cancel' },
+    ]);
+  };
+
+  const changeCaptureMethod = (method: ClothingCaptureMethod) => {
+    if (method === captureMethod) return;
+    capture.reset();
+    setCaptureMethod(method);
   };
 
   const startAdd = () => {
@@ -187,8 +178,8 @@ export default function WardrobeScreen() {
     setActiveGarmentId(null);
     setReopenedGarment(null);
     setDetailsVisible(false);
-    setCaptureVisible(false);
-    choosePhotoSource('front');
+    setCaptureMethod('photos');
+    setCaptureVisible(true);
   };
 
   const cancelCapture = () => {
@@ -200,13 +191,6 @@ export default function WardrobeScreen() {
 
   const startDigitization = async () => {
     if (adding) return;
-    if (!env.useMockBackend && !capture.session.sourceVideo) {
-      Alert.alert(
-        'Video orbitale necessario',
-        'Per ricostruire la mesh reale senza inventare retro e volume, registra o seleziona un video del capo fermo da tutti i lati.',
-      );
-      return;
-    }
     setAdding(true);
     let storedPhoto: string | null = null;
     try {
@@ -220,9 +204,26 @@ export default function WardrobeScreen() {
       setActiveGarmentId(pending.id);
       setCaptureVisible(false);
       setDetailsVisible(true);
-    } catch {
+    } catch (error) {
       if (storedPhoto) removePersistedPhoto(storedPhoto);
-      Alert.alert('Scansione non avviata', 'Controlla la connessione e riprova.');
+      const backendMessage =
+        error instanceof ApiError &&
+        error.body &&
+        typeof error.body === 'object' &&
+        'error' in error.body &&
+        error.body.error &&
+        typeof error.body.error === 'object' &&
+        'message' in error.body.error &&
+        typeof error.body.error.message === 'string'
+          ? error.body.error.message
+          : null;
+      Alert.alert(
+        'Scansione non avviata',
+        backendMessage ??
+          (error instanceof ApiError && error.code === 'network'
+            ? 'Il servizio di digitalizzazione non è raggiungibile.'
+            : 'La pipeline ha rifiutato l’acquisizione. Controlla fronte e retro oppure rifai il video.'),
+      );
     } finally {
       setAdding(false);
     }
@@ -285,6 +286,7 @@ export default function WardrobeScreen() {
       (reopenedGarment && garments.some((item) => item.id === reopenedGarment.id)
         ? reopenedGarment.id
         : null);
+    setCaptureMethod('photos');
     choosePhotoSource('front', () => {
       if (draftPhotoUri) removePersistedPhoto(draftPhotoUri);
       if (draftId) dismissJob(draftId);
@@ -305,6 +307,7 @@ export default function WardrobeScreen() {
         {
           text: 'Rifai acquisizione',
           onPress: () => {
+            setCaptureMethod('photos');
             choosePhotoSource('front', () => {
               setReplacementTargetId(garment.id);
               setActiveGarmentId(null);
@@ -405,7 +408,7 @@ export default function WardrobeScreen() {
           onPress={startAdd}
           accessibilityRole="button"
           accessibilityLabel="Digitalizza un nuovo capo"
-          accessibilityHint="Apre fotocamera o galleria per acquisire una foto o un video"
+          accessibilityHint="Scegli tra due foto, fronte e retro, oppure un video"
           style={({ pressed }) => [
             styles.scanCard,
             {
@@ -432,7 +435,7 @@ export default function WardrobeScreen() {
             <Text numberOfLines={2} style={[styles.scanSubtitle, { color: theme.colors.textMuted }]}>
               {env.useMockBackend
                 ? 'Pipeline di test · nessun asset 3D pubblicabile'
-                : 'Foto o video, classificazione automatica e modello 3D'}
+                : 'Fronte + retro oppure video, poi classificazione automatica'}
             </Text>
           </View>
           <View style={[styles.scanArrow, { backgroundColor: theme.colors.surfaceAlt }]}>
@@ -542,12 +545,15 @@ export default function WardrobeScreen() {
 
       <MultiViewCaptureModal
         visible={captureVisible}
+        captureMethod={captureMethod}
         session={capture.session}
         diagnostics={capture.diagnostics}
         acquiringView={acquiringView}
         submitting={adding}
         isMock={env.useMockBackend}
         onAcquireView={choosePhotoSource}
+        onAcquireVideo={chooseVideoSource}
+        onChangeCaptureMethod={changeCaptureMethod}
         onRemoveView={capture.removePhoto}
         onCancel={cancelCapture}
         onContinue={() => void startDigitization()}
