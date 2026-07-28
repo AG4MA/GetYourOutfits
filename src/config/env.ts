@@ -24,12 +24,9 @@ export const env = {
     extra.apiBaseUrl ??
     'https://api.getyouroutfit.dev',
 
-  /**
-   * Con il mock attivo l'app funziona end-to-end senza backend/GPU:
-   * indispensabile per sviluppo, demo e test. In produzione va a false.
-   */
+  /** Il mock è disponibile solo con opt-in esplicito per test e sviluppo locale. */
   useMockBackend: bool(
     process.env.EXPO_PUBLIC_USE_MOCK_BACKEND,
-    extra.useMockBackend ?? true,
+    extra.useMockBackend ?? false,
   ),
 } as const;

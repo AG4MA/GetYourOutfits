@@ -1,6 +1,6 @@
 # GetYourOutfit
 
-App mobile Expo (React Native, SDK 57, expo-router) per digitalizzare l'armadio e comporre outfit. UI di riferimento: `prototype/index.html`. Lingua dell'app e dei commenti: italiano.
+App mobile Expo (React Native, SDK 54, expo-router) per digitalizzare l'armadio e comporre outfit. UI di riferimento: `prototype/index.html`. Lingua dell'app e dei commenti: italiano.
 
 ## Come l'utente testa l'app (IMPORTANTE)
 
@@ -30,8 +30,10 @@ Pipeline di preview (già configurata, non modificarla senza motivo):
 
 ## Struttura
 
-- `app/` — route expo-router: `(tabs)` = armadio (index), avatar, outfits, agenda
+- `app/` — route expo-router: `(tabs)` = Studio 3D (index), armadio, avatar, look, agenda
 - `src/components/` — componenti UI condivisi · `src/features/` — logica per feature
+- `src/features/avatar/` — renderer Three.js/React Three Fiber, stanza e avatar GLB
+- `src/features/capture/` — sessione foto clothing multi-view e controlli qualità
 - `src/store/` — zustand + AsyncStorage (slices: wardrobe, outfit, avatar)
 - `src/services/` — `garment/` con Mock/Remote service (switch: `extra.useMockBackend` in `app.json`)
 - `src/theme/` — tokens e ThemeProvider (palette dal prototipo, tema chiaro/scuro)

@@ -16,20 +16,21 @@ export function Chip({ label, selected = false, onPress }: ChipProps) {
       accessibilityRole="button"
       accessibilityState={{ selected }}
       onPress={onPress}
-      style={[
+      style={({ pressed }) => [
         styles.base,
         {
           borderRadius: theme.radius.pill,
-          backgroundColor: selected ? theme.colors.accent : 'transparent',
-          borderColor: selected ? theme.colors.accent : theme.colors.line,
+          backgroundColor: selected ? theme.colors.accentSoft : theme.colors.surface,
+          borderColor: selected ? theme.colors.accentSoft : theme.colors.line,
+          opacity: pressed ? 0.72 : 1,
         },
       ]}
     >
       <Text
         style={{
-          fontSize: 13,
-          fontWeight: '600',
-          color: selected ? theme.colors.accentInk : theme.colors.textMuted,
+          fontSize: 12,
+          fontWeight: selected ? '700' : '600',
+          color: selected ? theme.colors.accent : theme.colors.textMuted,
         }}
       >
         {label}
@@ -40,8 +41,10 @@ export function Chip({ label, selected = false, onPress }: ChipProps) {
 
 const styles = StyleSheet.create({
   base: {
+    minHeight: 44,
     paddingHorizontal: 14,
-    paddingVertical: 8,
+    alignItems: 'center',
+    justifyContent: 'center',
     borderWidth: 1,
   },
 });

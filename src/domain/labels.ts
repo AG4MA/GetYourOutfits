@@ -12,10 +12,6 @@ export const SLOT_LABEL: Record<WardrobeSlot, string> = {
 
 export const HAIR_LABEL: Record<HairStyle, string> = {
   short: 'Corto',
-  medium: 'Medio',
-  long: 'Lungo',
-  curly: 'Riccio',
-  ponytail: 'Codino',
   buzz: 'Rasato',
 };
 

@@ -10,8 +10,9 @@
       "supportsTablet": true,
       "bundleIdentifier": "com.getyouroutfit.app",
       "infoPlist": {
-        "NSCameraUsageDescription": "Serve la fotocamera per scansionare i tuoi capi e aggiungerli all'armadio.",
-        "NSPhotoLibraryUsageDescription": "Serve l'accesso alle foto per aggiungere capi dall'album."
+        "NSCameraUsageDescription": "Serve la fotocamera per digitalizzare foto e video dei tuoi capi.",
+        "NSPhotoLibraryUsageDescription": "Serve l'accesso a foto e video per digitalizzare i capi dall'album.",
+        "NSMicrophoneUsageDescription": "Il microfono consente alla fotocamera di registrare il video del capo; l'audio non viene analizzato."
       }
     },
     "android": {
@@ -19,6 +20,7 @@
       "permissions": [
         "android.permission.CAMERA",
         "android.permission.READ_MEDIA_IMAGES",
+        "android.permission.READ_MEDIA_VIDEO",
         "android.permission.RECORD_AUDIO"
       ]
     },
@@ -31,13 +33,12 @@
       [
         "expo-image-picker",
         {
-          "photosPermission": "Aggiungi i tuoi capi dall'album per digitalizzare l'armadio.",
-          "cameraPermission": "Scansiona i tuoi capi con la fotocamera."
+          "photosPermission": "Aggiungi foto o video dei tuoi capi dall'album per digitalizzare l'armadio.",
+          "cameraPermission": "Digitalizza foto e video dei tuoi capi con la fotocamera.",
+          "microphonePermission": "Registra un video orbitale del capo; l'audio non viene analizzato."
         }
       ],
       "expo-splash-screen",
-      "expo-image",
-      "expo-status-bar",
       "expo-font"
     ],
     "experiments": {
@@ -45,7 +46,7 @@
     },
     "extra": {
       "apiBaseUrl": "https://api.getyouroutfit.dev",
-      "useMockBackend": true,
+      "useMockBackend": false,
       "router": {},
       "eas": {
         "projectId": "c926caf8-d029-4050-937a-637ed5b6788b"

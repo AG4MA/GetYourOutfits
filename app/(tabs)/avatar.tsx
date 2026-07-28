@@ -1,99 +1,164 @@
-import { ScrollView, StyleSheet, View } from 'react-native';
+import { Ionicons } from '@expo/vector-icons';
+import { useIsFocused } from '@react-navigation/native';
+import { useCallback, useState } from 'react';
+import {
+  ScrollView,
+  StyleSheet,
+  Text,
+  View,
+} from 'react-native';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
-import { Chip } from '@/components/Chip';
-import { ColorSwatch } from '@/components/ColorSwatch';
-import { Screen } from '@/components/Screen';
-import { SectionHeader } from '@/components/SectionHeader';
-import { Stepper } from '@/components/Stepper';
-import { HAIR_COLORS, HAIR_LABEL, SKIN_TONES } from '@/domain/labels';
-import type { HairStyle } from '@/domain/types';
-import { AvatarView } from '@/features/avatar/AvatarView';
+import { EMPTY_WORN } from '@/domain/types';
+import { Avatar3D } from '@/features/avatar/Avatar3D';
+import { AvatarEditorControls } from '@/features/avatar/editor/AvatarEditorControls';
 import { useAppStore } from '@/store';
-
-const HAIR_STYLES = Object.keys(HAIR_LABEL) as HairStyle[];
+import { useTheme } from '@/theme/ThemeProvider';
 
 export default function AvatarScreen() {
-  const avatar = useAppStore((s) => s.avatar);
-  const worn = useAppStore((s) => s.worn);
-  const resolve = useAppStore((s) => s.garmentById);
-  const updateAvatar = useAppStore((s) => s.updateAvatar);
+  const theme = useTheme();
+  const insets = useSafeAreaInsets();
+  const isFocused = useIsFocused();
+  const avatar = useAppStore((state) => state.avatar);
+  const resolve = useAppStore((state) => state.garmentById);
+  const updateAvatar = useAppStore((state) => state.updateAvatar);
+  const [sceneStatus, setSceneStatus] = useState<'loading' | 'ready' | 'error'>('loading');
+  const handleSceneReady = useCallback(() => setSceneStatus('ready'), []);
+  const handleSceneError = useCallback(() => setSceneStatus('error'), []);
+  const sceneStatusLabel =
+    sceneStatus === 'ready' ? '3D LIVE' : sceneStatus === 'error' ? '3D CHECK' : 'CARICO';
+  const sceneStatusColor =
+    sceneStatus === 'ready'
+      ? theme.colors.success
+      : sceneStatus === 'error'
+        ? theme.colors.warning
+        : theme.colors.textSubtle;
 
   return (
-    <Screen>
-      <ScrollView contentContainerStyle={styles.content} showsVerticalScrollIndicator={false}>
-        <View style={styles.stage}>
-          <AvatarView avatar={avatar} worn={worn} resolve={resolve} size={180} idPrefix="avatar" />
+    <View style={[styles.root, { backgroundColor: theme.colors.bg, paddingTop: insets.top }]}>
+      <View style={[styles.appBar, { borderBottomColor: theme.colors.line }]}>
+        <View style={styles.brandLockup}>
+          <View style={[styles.brandMark, { backgroundColor: theme.colors.accent }]}>
+            <View style={[styles.brandCore, { backgroundColor: theme.colors.bg }]} />
+          </View>
+          <View>
+            <Text style={[styles.eyebrow, { color: theme.colors.textMuted }]}>DIGITAL HUMAN</Text>
+            <Text style={[styles.screenTitle, { color: theme.colors.text }]}>Avatar</Text>
+          </View>
         </View>
+        <View
+          accessibilityLabel={`Stato avatar: ${sceneStatusLabel}`}
+          style={[
+            styles.runtimeStatus,
+            { backgroundColor: theme.colors.surface, borderColor: theme.colors.line },
+          ]}
+        >
+          <View style={[styles.runtimeDot, { backgroundColor: sceneStatusColor }]} />
+          <Text style={[styles.runtimeText, { color: theme.colors.textMuted }]}>
+            {sceneStatusLabel}
+          </Text>
+        </View>
+      </View>
 
-        <View style={styles.section}>
-          <SectionHeader title="Corpo" />
-          <Stepper
-            label="Altezza"
-            value={avatar.heightCm}
-            unit="cm"
-            min={150}
-            max={205}
-            onChange={(v) => updateAvatar({ heightCm: v })}
+      <ScrollView
+        showsVerticalScrollIndicator={false}
+        contentContainerStyle={styles.content}
+      >
+        <View
+          style={[
+            styles.preview,
+            {
+              backgroundColor: theme.colors.surfaceAlt,
+              borderColor: theme.colors.line,
+              shadowColor: theme.colors.shadow,
+            },
+          ]}
+        >
+          <Avatar3D
+            avatar={avatar}
+            worn={EMPTY_WORN}
+            resolve={resolve}
+            sceneMode="editor"
+            active={isFocused}
+            interactive
+            style={styles.avatar3d}
+            onReady={handleSceneReady}
+            onError={handleSceneError}
           />
-          <Stepper
-            label="Peso"
-            value={avatar.weightKg}
-            unit="kg"
-            min={45}
-            max={130}
-            onChange={(v) => updateAvatar({ weightKg: v })}
-          />
-        </View>
-
-        <View style={styles.section}>
-          <SectionHeader title="Capelli" />
-          <View style={styles.row}>
-            {HAIR_STYLES.map((s) => (
-              <Chip
-                key={s}
-                label={HAIR_LABEL[s]}
-                selected={avatar.hairStyle === s}
-                onPress={() => updateAvatar({ hairStyle: s })}
-              />
-            ))}
+          <View style={styles.previewTop} pointerEvents="none">
+            <View style={styles.liveBadge}>
+              <Ionicons name="person-outline" size={13} color="#FFFFFF" />
+              <Text style={styles.liveText}>AVATAR 01</Text>
+            </View>
+            <View style={styles.modelBadge}>
+              <Ionicons name="sunny-outline" size={13} color="#FFFFFF" />
+              <Text style={styles.modelText}>LUCE NEUTRA</Text>
+            </View>
           </View>
         </View>
 
-        <View style={styles.section}>
-          <SectionHeader title="Colore capelli" />
-          <View style={styles.row}>
-            {HAIR_COLORS.map((c) => (
-              <ColorSwatch
-                key={c}
-                color={c}
-                selected={avatar.hairColor === c}
-                onPress={() => updateAvatar({ hairColor: c })}
-              />
-            ))}
-          </View>
-        </View>
+        <AvatarEditorControls avatar={avatar} onChange={updateAvatar} />
 
-        <View style={styles.section}>
-          <SectionHeader title="Incarnato" />
-          <View style={styles.row}>
-            {SKIN_TONES.map((c) => (
-              <ColorSwatch
-                key={c}
-                color={c}
-                selected={avatar.skinTone === c}
-                onPress={() => updateAvatar({ skinTone: c })}
-              />
-            ))}
-          </View>
+        <View style={styles.bottomNote}>
+          <Ionicons name="cloud-done-outline" size={16} color={theme.colors.success} />
+          <Text style={[styles.bottomNoteText, { color: theme.colors.textMuted }]}>Le modifiche vengono salvate automaticamente sul dispositivo.</Text>
         </View>
       </ScrollView>
-    </Screen>
+
+    </View>
   );
 }
 
 const styles = StyleSheet.create({
-  content: { padding: 16, paddingBottom: 32 },
-  stage: { alignItems: 'center', marginBottom: 8 },
-  section: { marginBottom: 24 },
-  row: { flexDirection: 'row', flexWrap: 'wrap', gap: 10 },
+  root: { flex: 1 },
+  appBar: {
+    minHeight: 58,
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    paddingHorizontal: 14,
+    borderBottomWidth: StyleSheet.hairlineWidth,
+  },
+  brandLockup: { flexDirection: 'row', alignItems: 'center', gap: 10 },
+  brandMark: {
+    width: 22,
+    height: 22,
+    borderRadius: 7,
+    alignItems: 'center',
+    justifyContent: 'center',
+    transform: [{ rotate: '9deg' }],
+  },
+  brandCore: { width: 7, height: 7, borderRadius: 2 },
+  eyebrow: { fontSize: 7, lineHeight: 9, fontWeight: '900', letterSpacing: 1.35 },
+  screenTitle: { fontSize: 20, lineHeight: 24, fontWeight: '700', letterSpacing: -0.45 },
+  runtimeStatus: {
+    height: 32,
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 6,
+    paddingHorizontal: 10,
+    borderWidth: 1,
+    borderRadius: 10,
+  },
+  runtimeDot: { width: 6, height: 6, borderRadius: 3 },
+  runtimeText: { fontSize: 8, fontWeight: '900', letterSpacing: 0.8 },
+  content: { paddingHorizontal: 14, paddingTop: 10, paddingBottom: 32, gap: 10 },
+  preview: {
+    height: 360,
+    borderRadius: 20,
+    borderWidth: StyleSheet.hairlineWidth,
+    overflow: 'hidden',
+    shadowOpacity: 0.08,
+    shadowRadius: 12,
+    shadowOffset: { width: 0, height: 6 },
+    elevation: 3,
+  },
+  avatar3d: { ...StyleSheet.absoluteFillObject },
+  previewTop: { position: 'absolute', top: 10, left: 10, right: 10, flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' },
+  liveBadge: { flexDirection: 'row', alignItems: 'center', gap: 5, borderRadius: 8, paddingHorizontal: 8, paddingVertical: 6, backgroundColor: 'rgba(17,20,18,0.76)' },
+  liveText: { color: '#FFFFFF', fontSize: 8, fontWeight: '900', letterSpacing: 1.15 },
+  modelBadge: { flexDirection: 'row', alignItems: 'center', gap: 5, borderRadius: 8, paddingHorizontal: 8, paddingVertical: 6, backgroundColor: 'rgba(17,20,18,0.62)' },
+  modelText: { color: '#FFFFFF', fontSize: 8, fontWeight: '900', letterSpacing: 0.8 },
+  bottomNote: { minHeight: 44, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 7 },
+  bottomNoteText: { fontSize: 10, fontWeight: '600' },
 });
