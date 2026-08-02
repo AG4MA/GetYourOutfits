@@ -1,6 +1,6 @@
 # GetYourOutfit
 
-App mobile Expo (React Native, SDK 57, expo-router) per digitalizzare l'armadio e comporre outfit. UI di riferimento: `prototype/index.html`. Lingua dell'app e dei commenti: italiano.
+App mobile Expo (React Native, SDK 54, expo-router) per digitalizzare l'armadio e comporre outfit. UI di riferimento: `prototype/index.html`. Lingua dell'app e dei commenti: italiano.
 
 ## Come l'utente testa l'app (IMPORTANTE)
 
