@@ -1,7 +1,10 @@
 import { Image } from 'expo-image';
-import { useEffect, useState } from 'react';
+import { useState } from 'react';
 import {
   Modal,
+  KeyboardAvoidingView,
+  Platform,
+  ScrollView,
   StyleSheet,
   Text,
   TextInput,
@@ -28,21 +31,41 @@ export function AddGarmentModal({
   onCancel,
   onConfirm,
 }: AddGarmentModalProps) {
+  if (!visible) return null;
+
+  return (
+    <AddGarmentModalContent
+      photoUri={photoUri}
+      onCancel={onCancel}
+      onConfirm={onConfirm}
+    />
+  );
+}
+
+type AddGarmentModalContentProps = Omit<AddGarmentModalProps, 'visible'>;
+
+function AddGarmentModalContent({
+  photoUri,
+  onCancel,
+  onConfirm,
+}: AddGarmentModalContentProps) {
   const theme = useTheme();
   const [name, setName] = useState('');
   const [slot, setSlot] = useState<WardrobeSlot>('top');
 
-  useEffect(() => {
-    if (visible) {
-      setName('');
-      setSlot('top');
-    }
-  }, [visible]);
-
   return (
-    <Modal visible={visible} animationType="slide" transparent onRequestClose={onCancel}>
-      <View style={styles.backdrop}>
+    <Modal visible animationType="slide" transparent onRequestClose={onCancel}>
+      <KeyboardAvoidingView
+        style={styles.keyboard}
+        behavior={Platform.OS === 'ios' ? 'padding' : undefined}
+      >
+      <ScrollView
+        contentContainerStyle={styles.backdrop}
+        keyboardShouldPersistTaps="handled"
+        keyboardDismissMode="interactive"
+      >
         <View
+          accessibilityViewIsModal
           style={[
             styles.sheet,
             { backgroundColor: theme.colors.surface, borderColor: theme.colors.line },
@@ -61,6 +84,7 @@ export function AddGarmentModal({
           <View style={styles.field}>
             <SectionHeader title="Nome" />
             <TextInput
+              accessibilityLabel="Nome del capo"
               value={name}
               onChangeText={setName}
               placeholder="Es. Maglia a righe"
@@ -106,13 +130,15 @@ export function AddGarmentModal({
             </View>
           </View>
         </View>
-      </View>
+      </ScrollView>
+      </KeyboardAvoidingView>
     </Modal>
   );
 }
 
 const styles = StyleSheet.create({
-  backdrop: { flex: 1, justifyContent: 'flex-end', backgroundColor: 'rgba(10,10,16,0.5)' },
+  keyboard: { flex: 1 },
+  backdrop: { flexGrow: 1, justifyContent: 'flex-end', backgroundColor: 'rgba(10,10,16,0.5)' },
   sheet: {
     borderTopLeftRadius: 20,
     borderTopRightRadius: 20,

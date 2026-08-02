@@ -73,10 +73,13 @@ GET  /v1/garments/:id                                  -> { garment }
 
 - ✅ App completa e navigabile: armadio, avatar (capelli/colore/incarnato +
   altezza/peso), vesti l'omino, salva/condividi/pianifica outfit, agenda.
-- ✅ Persistenza locale, tema chiaro/scuro, dominio tipizzato.
-- 🔜 Backend foto→3D reale (oggi mock).
-- 🔜 Condivisione come immagine del look (serve `react-native-view-shot`; oggi
-  condivide un testo).
+- ✅ Persistenza locale, tema chiaro/scuro, dominio tipizzato e fallback sicuro
+  quando lo storage non è disponibile.
+- ✅ Condivisione del look come card PNG brandizzata su Android e iOS, con
+  fallback testuale dove la condivisione file non è disponibile.
+- ✅ Client del backend foto→3D completo: upload multipart, timeout, polling e
+  gestione degli errori. In attesa che gli endpoint GPU pubblici siano online.
+- ✅ Controlli automatici: test Jest, TypeScript strict, ESLint ed Expo Doctor.
 - 🔜 Avatar 3D vero (oggi SVG procedurale).
 
 ## Prototipo

@@ -18,28 +18,38 @@ export function useImagePicker() {
   }, []);
 
   const pickFromLibrary = useCallback(async (): Promise<string | null> => {
-    const perm = await ImagePicker.requestMediaLibraryPermissionsAsync();
-    if (!perm.granted) {
-      Alert.alert('Permesso negato', 'Consenti l’accesso alle foto per aggiungere capi.');
+    try {
+      const perm = await ImagePicker.requestMediaLibraryPermissionsAsync();
+      if (!perm.granted) {
+        Alert.alert('Permesso negato', 'Consenti l’accesso alle foto per aggiungere capi.');
+        return null;
+      }
+      const res = await ImagePicker.launchImageLibraryAsync({
+        mediaTypes: ['images'],
+        quality: 1,
+      });
+      if (res.canceled || !res.assets[0]) return null;
+      return await process(res.assets[0].uri);
+    } catch {
+      Alert.alert('Foto non disponibile', 'Non siamo riusciti ad aprire la galleria. Riprova.');
       return null;
     }
-    const res = await ImagePicker.launchImageLibraryAsync({
-      mediaTypes: ['images'],
-      quality: 1,
-    });
-    if (res.canceled || !res.assets[0]) return null;
-    return process(res.assets[0].uri);
   }, [process]);
 
   const captureFromCamera = useCallback(async (): Promise<string | null> => {
-    const perm = await ImagePicker.requestCameraPermissionsAsync();
-    if (!perm.granted) {
-      Alert.alert('Permesso negato', 'Consenti la fotocamera per scansionare i capi.');
+    try {
+      const perm = await ImagePicker.requestCameraPermissionsAsync();
+      if (!perm.granted) {
+        Alert.alert('Permesso negato', 'Consenti la fotocamera per scansionare i capi.');
+        return null;
+      }
+      const res = await ImagePicker.launchCameraAsync({ quality: 1 });
+      if (res.canceled || !res.assets[0]) return null;
+      return await process(res.assets[0].uri);
+    } catch {
+      Alert.alert('Fotocamera non disponibile', 'Non siamo riusciti ad aprire la fotocamera. Riprova.');
       return null;
     }
-    const res = await ImagePicker.launchCameraAsync({ quality: 1 });
-    if (res.canceled || !res.assets[0]) return null;
-    return process(res.assets[0].uri);
   }, [process]);
 
   return { pickFromLibrary, captureFromCamera };

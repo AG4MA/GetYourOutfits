@@ -1,12 +1,15 @@
 import { useMemo } from 'react';
+import { useRouter } from 'expo-router';
 import { ScrollView, StyleSheet, Text, View } from 'react-native';
 
 import { EmptyState } from '@/components/EmptyState';
 import { Screen } from '@/components/Screen';
+import { ScreenHeader } from '@/components/ScreenHeader';
 import type { Outfit, OutfitPlan } from '@/domain/types';
 import { AvatarView } from '@/features/avatar/AvatarView';
 import { useAppStore } from '@/store';
 import { useTheme } from '@/theme/ThemeProvider';
+import { isValidIsoDate } from '@/utils/date';
 
 type PlannedOutfit = Outfit & { plan: OutfitPlan };
 
@@ -17,6 +20,7 @@ function startOfToday(): number {
 }
 
 export default function AgendaScreen() {
+  const router = useRouter();
   const theme = useTheme();
   const avatar = useAppStore((s) => s.avatar);
   const resolve = useAppStore((s) => s.garmentById);
@@ -25,7 +29,7 @@ export default function AgendaScreen() {
   const planned = useMemo<PlannedOutfit[]>(
     () =>
       outfits
-        .filter((o): o is PlannedOutfit => o.plan != null)
+        .filter((o): o is PlannedOutfit => o.plan != null && isValidIsoDate(o.plan.date))
         .sort((a, b) => a.plan.date.localeCompare(b.plan.date)),
     [outfits],
   );
@@ -34,10 +38,18 @@ export default function AgendaScreen() {
 
   return (
     <Screen>
+      <View style={styles.header}>
+        <ScreenHeader
+          title="La tua agenda"
+          subtitle="Tieni pronti i look per i prossimi giorni e per gli eventi importanti."
+        />
+      </View>
       {planned.length === 0 ? (
         <EmptyState
           title="Niente in programma"
           subtitle="Salva un outfit e assegnalo a un giorno o evento."
+          actionLabel="Vai agli outfit"
+          onAction={() => router.navigate('/outfits')}
         />
       ) : (
         <ScrollView contentContainerStyle={styles.content} showsVerticalScrollIndicator={false}>
@@ -83,6 +95,7 @@ export default function AgendaScreen() {
 }
 
 const styles = StyleSheet.create({
+  header: { paddingHorizontal: 16, paddingTop: 16 },
   content: { padding: 16, paddingBottom: 32 },
   card: {
     flexDirection: 'row',

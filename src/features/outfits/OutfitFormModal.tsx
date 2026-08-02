@@ -1,11 +1,21 @@
-import { useEffect, useState } from 'react';
-import { Modal, StyleSheet, Text, TextInput, View } from 'react-native';
+import { useState } from 'react';
+import {
+  KeyboardAvoidingView,
+  Modal,
+  Platform,
+  ScrollView,
+  StyleSheet,
+  Text,
+  TextInput,
+  View,
+} from 'react-native';
 
 import { Button } from '@/components/Button';
 import { Chip } from '@/components/Chip';
 import { SectionHeader } from '@/components/SectionHeader';
 import type { OutfitPlan } from '@/domain/types';
 import { useTheme } from '@/theme/ThemeProvider';
+import { isValidIsoDate, localIsoDate } from '@/utils/date';
 
 export interface OutfitFormResult {
   name: string;
@@ -21,16 +31,6 @@ interface OutfitFormModalProps {
   onSubmitForm: (result: OutfitFormResult) => void;
 }
 
-/** Data odierna in formato YYYY-MM-DD nel fuso locale. */
-function isoDate(offsetDays = 0): string {
-  const d = new Date();
-  d.setDate(d.getDate() + offsetDays);
-  const p = (n: number) => String(n).padStart(2, '0');
-  return `${d.getFullYear()}-${p(d.getMonth() + 1)}-${p(d.getDate())}`;
-}
-
-const DATE_RE = /^\d{4}-\d{2}-\d{2}$/;
-
 export function OutfitFormModal({
   visible,
   mode,
@@ -39,18 +39,32 @@ export function OutfitFormModal({
   onCancel,
   onSubmitForm,
 }: OutfitFormModalProps) {
+  if (!visible) return null;
+
+  return (
+    <OutfitFormModalContent
+      mode={mode}
+      initialName={initialName}
+      initialPlan={initialPlan}
+      onCancel={onCancel}
+      onSubmitForm={onSubmitForm}
+    />
+  );
+}
+
+type OutfitFormModalContentProps = Omit<OutfitFormModalProps, 'visible'>;
+
+function OutfitFormModalContent({
+  mode,
+  initialName = '',
+  initialPlan = null,
+  onCancel,
+  onSubmitForm,
+}: OutfitFormModalContentProps) {
   const theme = useTheme();
   const [name, setName] = useState(initialName);
   const [date, setDate] = useState(initialPlan?.date ?? '');
   const [event, setEvent] = useState(initialPlan?.event ?? '');
-
-  useEffect(() => {
-    if (visible) {
-      setName(initialName);
-      setDate(initialPlan?.date ?? '');
-      setEvent(initialPlan?.event ?? '');
-    }
-  }, [visible, initialName, initialPlan]);
 
   const inputStyle = [
     styles.input,
@@ -62,19 +76,28 @@ export function OutfitFormModal({
     },
   ];
 
-  const dateValid = date === '' || DATE_RE.test(date);
+  const dateValid = date === '' || isValidIsoDate(date);
 
   const submit = () => {
-    const plan = DATE_RE.test(date)
+    const plan = isValidIsoDate(date)
       ? { date, event: event.trim() || undefined }
       : null;
     onSubmitForm({ name: name.trim(), plan });
   };
 
   return (
-    <Modal visible={visible} animationType="slide" transparent onRequestClose={onCancel}>
-      <View style={styles.backdrop}>
+    <Modal visible animationType="slide" transparent onRequestClose={onCancel}>
+      <KeyboardAvoidingView
+        style={styles.keyboard}
+        behavior={Platform.OS === 'ios' ? 'padding' : undefined}
+      >
+      <ScrollView
+        contentContainerStyle={styles.backdrop}
+        keyboardShouldPersistTaps="handled"
+        keyboardDismissMode="interactive"
+      >
         <View
+          accessibilityViewIsModal
           style={[
             styles.sheet,
             { backgroundColor: theme.colors.surface, borderColor: theme.colors.line },
@@ -88,6 +111,7 @@ export function OutfitFormModal({
             <View style={styles.field}>
               <SectionHeader title="Nome outfit" />
               <TextInput
+                accessibilityLabel="Nome outfit"
                 value={name}
                 onChangeText={setName}
                 placeholder="Es. Look ufficio"
@@ -103,16 +127,18 @@ export function OutfitFormModal({
               title={mode === 'save' ? 'Per un giorno (opzionale)' : 'Giorno'}
             />
             <View style={styles.quickRow}>
-              <Chip label="Oggi" selected={date === isoDate(0)} onPress={() => setDate(isoDate(0))} />
-              <Chip label="Domani" selected={date === isoDate(1)} onPress={() => setDate(isoDate(1))} />
+              <Chip label="Oggi" selected={date === localIsoDate(0)} onPress={() => setDate(localIsoDate(0))} />
+              <Chip label="Domani" selected={date === localIsoDate(1)} onPress={() => setDate(localIsoDate(1))} />
               <Chip label="Nessuno" selected={date === ''} onPress={() => setDate('')} />
             </View>
             <TextInput
+              accessibilityLabel="Data in formato anno mese giorno"
               value={date}
               onChangeText={setDate}
               placeholder="AAAA-MM-GG"
               placeholderTextColor={theme.colors.textMuted}
               autoCapitalize="none"
+              keyboardType="numbers-and-punctuation"
               style={[
                 ...inputStyle,
                 !dateValid && { borderColor: theme.colors.danger },
@@ -128,6 +154,7 @@ export function OutfitFormModal({
           <View style={styles.field}>
             <SectionHeader title="Evento (opzionale)" />
             <TextInput
+              accessibilityLabel="Nome evento"
               value={event}
               onChangeText={setEvent}
               placeholder="Es. Cena con Marta"
@@ -144,19 +171,21 @@ export function OutfitFormModal({
             <View style={styles.actionItem}>
               <Button
                 label={mode === 'save' ? 'Salva' : 'Pianifica'}
-                disabled={!dateValid || (mode === 'plan' && !DATE_RE.test(date))}
+                disabled={!dateValid || (mode === 'plan' && !isValidIsoDate(date))}
                 onPress={submit}
               />
             </View>
           </View>
         </View>
-      </View>
+      </ScrollView>
+      </KeyboardAvoidingView>
     </Modal>
   );
 }
 
 const styles = StyleSheet.create({
-  backdrop: { flex: 1, justifyContent: 'flex-end', backgroundColor: 'rgba(10,10,16,0.5)' },
+  keyboard: { flex: 1 },
+  backdrop: { flexGrow: 1, justifyContent: 'flex-end', backgroundColor: 'rgba(10,10,16,0.5)' },
   sheet: {
     borderTopLeftRadius: 20,
     borderTopRightRadius: 20,

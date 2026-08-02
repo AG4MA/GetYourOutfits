@@ -1,5 +1,6 @@
 import type { Garment, OutfitPlan, WornGarments } from '@/domain/types';
 import { WEAR_ORDER } from '@/domain/types';
+import { isValidIsoDate } from '@/utils/date';
 
 /** Capi indossati in ordine di vestizione, saltando slot vuoti/eliminati. */
 export function wornGarments(
@@ -17,7 +18,7 @@ export function hasAnyWorn(worn: WornGarments): boolean {
 
 /** "gio 24 lug · Cena" — etichetta compatta per un outfit pianificato. */
 export function formatPlan(plan: OutfitPlan | null): string | null {
-  if (!plan?.date) return null;
+  if (!plan?.date || !isValidIsoDate(plan.date)) return null;
   const d = new Date(`${plan.date}T12:00:00`);
   const label = d.toLocaleDateString('it-IT', {
     weekday: 'short',

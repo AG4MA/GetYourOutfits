@@ -30,10 +30,16 @@ export function Stepper({
     <Pressable
       accessibilityRole="button"
       accessibilityLabel={`${symbol === '-' ? 'Diminuisci' : 'Aumenta'} ${label}`}
+      accessibilityState={{ disabled: delta < 0 ? value <= min : value >= max }}
+      disabled={delta < 0 ? value <= min : value >= max}
       onPress={() => set(value + delta)}
       style={[
         styles.btn,
-        { borderColor: theme.colors.line, borderRadius: theme.radius.sm },
+        {
+          borderColor: theme.colors.line,
+          borderRadius: theme.radius.sm,
+          opacity: delta < 0 ? (value <= min ? 0.4 : 1) : value >= max ? 0.4 : 1,
+        },
       ]}
     >
       <Text style={[styles.btnText, { color: theme.colors.accent }]}>

@@ -6,16 +6,17 @@ interface ColorSwatchProps {
   color: string;
   selected?: boolean;
   onPress?: () => void;
+  accessibilityLabel: string;
 }
 
 /** Pastiglia colore selezionabile (capelli, incarnato). */
-export function ColorSwatch({ color, selected = false, onPress }: ColorSwatchProps) {
+export function ColorSwatch({ color, selected = false, onPress, accessibilityLabel }: ColorSwatchProps) {
   const theme = useTheme();
   return (
     <Pressable
       accessibilityRole="button"
       accessibilityState={{ selected }}
-      accessibilityLabel={`Colore ${color}`}
+      accessibilityLabel={accessibilityLabel}
       onPress={onPress}
       style={[
         styles.swatch,

@@ -14,6 +14,8 @@ export class ApiError extends Error {
 
 interface RequestOptions extends Omit<RequestInit, 'body'> {
   body?: unknown;
+  /** Corpo multipart. Il Content-Type viene impostato da fetch con il boundary. */
+  formData?: FormData;
   /** Timeout in ms (default 30s). Le elaborazioni 3D sono lente: alza dove serve. */
   timeoutMs?: number;
 }
@@ -24,7 +26,7 @@ interface RequestOptions extends Omit<RequestInit, 'body'> {
  */
 export async function request<T>(
   path: string,
-  { body, timeoutMs = 30_000, headers, ...init }: RequestOptions = {},
+  { body, formData, timeoutMs = 30_000, headers, ...init }: RequestOptions = {},
 ): Promise<T> {
   const controller = new AbortController();
   const timer = setTimeout(() => controller.abort(), timeoutMs);
@@ -35,10 +37,10 @@ export async function request<T>(
       signal: controller.signal,
       headers: {
         Accept: 'application/json',
-        ...(body != null ? { 'Content-Type': 'application/json' } : {}),
+        ...(body != null && formData == null ? { 'Content-Type': 'application/json' } : {}),
         ...headers,
       },
-      body: body != null ? JSON.stringify(body) : undefined,
+      body: formData ?? (body != null ? JSON.stringify(body) : undefined),
     });
 
     const payload = await res.json().catch(() => undefined);

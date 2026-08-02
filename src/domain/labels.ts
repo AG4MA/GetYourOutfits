@@ -29,10 +29,28 @@ export const HAIR_COLORS: readonly string[] = [
   '#4A5BD6',
 ];
 
+export const HAIR_COLOR_LABELS: readonly string[] = [
+  'Nero',
+  'Castano scuro',
+  'Castano',
+  'Biondo',
+  'Ramato',
+  'Grigio',
+  'Blu',
+];
+
 export const SKIN_TONES: readonly string[] = [
   '#F5D7BC',
   '#E8B98F',
   '#C98F63',
   '#9C6B44',
   '#5F4130',
+];
+
+export const SKIN_TONE_LABELS: readonly string[] = [
+  'Incarnato molto chiaro',
+  'Incarnato chiaro',
+  'Incarnato medio',
+  'Incarnato scuro',
+  'Incarnato molto scuro',
 ];

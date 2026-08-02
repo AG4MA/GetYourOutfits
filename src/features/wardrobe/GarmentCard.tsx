@@ -17,20 +17,23 @@ export function GarmentCard({ garment, worn, onToggle, onDelete }: GarmentCardPr
   const theme = useTheme();
   const processing = garment.status === 'processing';
   const failed = garment.status === 'failed';
+  const unavailable = garment.status !== 'ready';
 
   return (
     <Pressable
       onPress={onToggle}
-      disabled={processing}
+      disabled={unavailable}
       accessibilityRole="button"
-      accessibilityState={{ selected: worn, disabled: processing }}
+      accessibilityLabel={`${garment.name}, ${SLOT_LABEL[garment.slot]}${worn ? ', indossato' : ''}`}
+      accessibilityHint={unavailable ? 'Il capo non è ancora disponibile' : 'Tocca per indossare o togliere il capo'}
+      accessibilityState={{ selected: worn, disabled: unavailable }}
       style={[
         styles.card,
         {
           backgroundColor: theme.colors.bg,
           borderColor: worn ? theme.colors.accent : theme.colors.line,
           borderRadius: theme.radius.md,
-          opacity: processing ? 0.7 : 1,
+          opacity: unavailable ? 0.7 : 1,
         },
       ]}
     >

@@ -15,11 +15,20 @@ export function useStoreBootstrap(): boolean {
   );
 
   useEffect(() => {
-    const unsub = useAppStore.persist.onFinishHydration(() =>
-      setHydrated(true),
-    );
-    if (useAppStore.persist.hasHydrated()) setHydrated(true);
-    return unsub;
+    let active = true;
+    const finish = () => {
+      if (active) setHydrated(true);
+    };
+    const unsubscribe = useAppStore.persist.onFinishHydration(finish);
+
+    // Forza una lettura verificabile: anche se lo storage non è disponibile
+    // (privacy mode/web), l'app parte con lo stato locale invece di restare vuota.
+    void Promise.resolve(useAppStore.persist.rehydrate()).finally(finish);
+
+    return () => {
+      active = false;
+      unsubscribe();
+    };
   }, []);
 
   useEffect(() => {

@@ -27,17 +27,11 @@ export class RemoteGarmentService implements GarmentService {
       type: 'image/jpeg',
     } as unknown as Blob);
 
-    const { garment } = await request<{ garment: Garment }>(
-      '/v1/garments/scan',
-      {
-        method: 'POST',
-        // multipart: lasciamo che sia fetch a impostare il boundary.
-        headers: {},
-        // Il wrapper serializza in JSON: per il multipart usiamo fetch diretto.
-        body: undefined,
-        timeoutMs: 60_000,
-      },
-    ).catch(() => uploadMultipart(req, form));
+    const { garment } = await request<{ garment: Garment }>('/v1/garments/scan', {
+      method: 'POST',
+      formData: form,
+      timeoutMs: 60_000,
+    });
 
     return { ...garment, status: 'processing' };
   }
@@ -48,16 +42,4 @@ export class RemoteGarmentService implements GarmentService {
     );
     return garment;
   }
-}
-
-/** Upload multipart dedicato (fetch non gestito dal wrapper JSON). */
-async function uploadMultipart(
-  _req: ScanRequest,
-  _form: FormData,
-): Promise<{ garment: Garment }> {
-  // Placeholder esplicito: il wiring multipart va completato con l'API reale.
-  throw new Error(
-    'RemoteGarmentService.scan: endpoint backend non ancora disponibile. ' +
-      'Usa EXPO_PUBLIC_USE_MOCK_BACKEND=true finché il backend GPU non è pronto.',
-  );
 }

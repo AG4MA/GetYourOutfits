@@ -3,9 +3,16 @@ import { ScrollView, StyleSheet, View } from 'react-native';
 import { Chip } from '@/components/Chip';
 import { ColorSwatch } from '@/components/ColorSwatch';
 import { Screen } from '@/components/Screen';
+import { ScreenHeader } from '@/components/ScreenHeader';
 import { SectionHeader } from '@/components/SectionHeader';
 import { Stepper } from '@/components/Stepper';
-import { HAIR_COLORS, HAIR_LABEL, SKIN_TONES } from '@/domain/labels';
+import {
+  HAIR_COLORS,
+  HAIR_COLOR_LABELS,
+  HAIR_LABEL,
+  SKIN_TONES,
+  SKIN_TONE_LABELS,
+} from '@/domain/labels';
 import type { HairStyle } from '@/domain/types';
 import { AvatarView } from '@/features/avatar/AvatarView';
 import { useAppStore } from '@/store';
@@ -21,6 +28,10 @@ export default function AvatarScreen() {
   return (
     <Screen>
       <ScrollView contentContainerStyle={styles.content} showsVerticalScrollIndicator={false}>
+        <ScreenHeader
+          title="Il tuo avatar"
+          subtitle="Personalizza proporzioni e dettagli per rendere ogni look davvero tuo."
+        />
         <View style={styles.stage}>
           <AvatarView avatar={avatar} worn={worn} resolve={resolve} size={180} idPrefix="avatar" />
         </View>
@@ -62,12 +73,13 @@ export default function AvatarScreen() {
         <View style={styles.section}>
           <SectionHeader title="Colore capelli" />
           <View style={styles.row}>
-            {HAIR_COLORS.map((c) => (
+            {HAIR_COLORS.map((c, index) => (
               <ColorSwatch
                 key={c}
                 color={c}
                 selected={avatar.hairColor === c}
                 onPress={() => updateAvatar({ hairColor: c })}
+                accessibilityLabel={`Colore capelli: ${HAIR_COLOR_LABELS[index]}`}
               />
             ))}
           </View>
@@ -76,12 +88,13 @@ export default function AvatarScreen() {
         <View style={styles.section}>
           <SectionHeader title="Incarnato" />
           <View style={styles.row}>
-            {SKIN_TONES.map((c) => (
+            {SKIN_TONES.map((c, index) => (
               <ColorSwatch
                 key={c}
                 color={c}
                 selected={avatar.skinTone === c}
                 onPress={() => updateAvatar({ skinTone: c })}
+                accessibilityLabel={SKIN_TONE_LABELS[index] ?? 'Incarnato'}
               />
             ))}
           </View>

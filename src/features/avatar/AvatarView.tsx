@@ -113,6 +113,7 @@ export function AvatarView({
       width={size}
       height={size * (430 / 240)}
       viewBox="0 -26 240 430"
+      accessibilityRole="image"
       accessibilityLabel="Il tuo avatar"
     >
       <Ellipse cx={120} cy={386} rx={62 * girth} ry={8} fill="rgba(0,0,0,0.12)" />

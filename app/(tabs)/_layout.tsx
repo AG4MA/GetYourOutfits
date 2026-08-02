@@ -24,8 +24,10 @@ export default function TabsLayout() {
         tabBarStyle: {
           backgroundColor: theme.colors.surface,
           borderTopColor: theme.colors.line,
+          minHeight: 62,
+          paddingTop: 6,
         },
-        tabBarLabelStyle: { fontSize: 11, fontWeight: '600' },
+        tabBarLabelStyle: { fontSize: 11, fontWeight: '600', paddingBottom: 4 },
         tabBarIcon: ({ color, size }) => (
           <Ionicons
             name={ICONS[route.name] ?? 'ellipse-outline'}
